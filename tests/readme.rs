@@ -1,62 +1,69 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+#![allow(missing_docs)] // Host-style fixture types.
 
+use laravel::model::{Changes, Draft, Hooks, create, model};
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use sluggable_for_rust_laravel::{SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, observe};
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
+laravel::db::migrations!(fn fixture_migrations = "tests/migrations");
+
+#[model(table = "readme_posts", hooks)]
+pub struct Post {
+    pub id: i64,
+    pub title: String,
+    #[default]
+    pub slug: String,
 }
 
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
+impl Sluggable for Post {
+    fn slug_options() -> SlugOptions<Self> {
+        SlugOptions::new([SlugDefinition::new(Post::slug).from(Post::title)])
+    }
+}
+
+impl Hooks for Post {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        sluggable_for_rust_laravel::creating(draft).await
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        sluggable_for_rust_laravel::updating(self, changes).await
+    }
+}
+
+fn create() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs(if std::env::var_os("DB_CONNECTION").is_some() {
+            Vec::new()
+        } else {
+            vec![("DB_CONNECTION", "sqlite"), ("DATABASE_URL", "sqlite::memory:")]
+        })
+        .with_migrations(fixture_migrations())
+        .refresh_database()
+        .with_providers(|providers| {
+            providers.add(SluggableServiceProvider);
+        })
+        .with_events(|events, _| observe::<Post>(events))
         .create()
 }
 
 #[laravel::test(app = create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
     let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let post = create!(Post {
+        title: "Žltý kôň", ..
+    })
+    .await?; // slug: "zlty-kon"
+    let again = create!(Post {
+        title: "Žltý kôň", ..
+    })
+    .await?; // slug: "zlty-kon-2"
+    let found = Post::find_by_slug("zlty-kon-2").await?; // Some(again)
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    assert_eq!(post.slug, "zlty-kon");
+    assert_eq!(again.slug, "zlty-kon-2");
+    assert_eq!(found.map(|post| post.id), Some(again.id));
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }
