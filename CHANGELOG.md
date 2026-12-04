@@ -18,6 +18,8 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - Regeneration (inline or queued), duplicate detection, unique slug indexes and history pruning,
   with the `sluggable:regenerate`, `sluggable:duplicates`, `sluggable:indexes` and
   `sluggable:prune-history` commands.
+- The `LocaleMapValue` seam (the PHP twin's `ProvidesLocaleMaps`): slug and source columns may be
+  any locale-map type, such as the translatable twin's `Translations`.
 - `ModelSlugs::where_slug`, `where_slug_in`, `where_slug_in_any_locale` (query conditions, `LocaleMatch`) and
   `order_by_slug_preference`, the PHP twin's query scopes.
 

@@ -35,7 +35,7 @@ impl FindBySlug {
         Ok(match definition.column.clone() {
             SlugColumn::Text(column) => builder.filter(column.eq(slug)).first().await?,
             SlugColumn::Nullable(column) => builder.filter(column.eq(slug)).first().await?,
-            column => {
+            column @ SlugColumn::Map(_) => {
                 let chain = match locale {
                     Some(locale) => vec![locale_identifier(locale)?],
                     None => definition.chain(locales, None),
@@ -67,9 +67,8 @@ pub(crate) fn live<M: Model>(definition: &ResolvedDefinition<M>) -> Builder<M> {
 
 /// `column->locale = slug` for any of the locales.
 pub(crate) fn map_condition<M>(column: &SlugColumn<M>, locales: &[String], slug: &str) -> Option<Condition> {
-    let path = |locale: &str| match *column {
+    let path = |locale: &str| match column {
         SlugColumn::Map(column) => Some(column.path(locale)),
-        SlugColumn::NullableMap(column) => Some(column.path(locale)),
         SlugColumn::Text(_) | SlugColumn::Nullable(_) => None,
     };
     locales

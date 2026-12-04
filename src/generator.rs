@@ -352,7 +352,7 @@ async fn existing<M: Model>(
             .into_iter()
             .flatten()
             .collect(),
-        map_column => {
+        map_column @ SlugColumn::Map(_) => {
             let probe_locales: Vec<String> =
                 if definition.locale_uniqueness == LocaleUniqueness::AcrossLocales || locale.is_none() {
                     let mut all = probe.locales.clone();
@@ -385,31 +385,12 @@ async fn map_query<M: Model>(
     let any = |paths: Vec<laravel::db::Expr>| -> Option<Condition> {
         paths.into_iter().map(condition).reduce(|left, right| left | right)
     };
-    Ok(match *column {
+    Ok(match column {
         SlugColumn::Map(column) => {
             let Some(filter) = any(locales.iter().map(|locale| column.path(locale)).collect()) else {
                 return Ok(Vec::new());
             };
-            builder
-                .filter(filter)
-                .pluck(column)
-                .await?
-                .into_iter()
-                .map(|map| map.0)
-                .collect()
-        }
-        SlugColumn::NullableMap(column) => {
-            let Some(filter) = any(locales.iter().map(|locale| column.path(locale)).collect()) else {
-                return Ok(Vec::new());
-            };
-            builder
-                .filter(filter)
-                .pluck(column)
-                .await?
-                .into_iter()
-                .flatten()
-                .map(|map| map.0)
-                .collect()
+            column.pluck(builder.filter(filter)).await?
         }
         SlugColumn::Text(_) | SlugColumn::Nullable(_) => Vec::new(),
     })

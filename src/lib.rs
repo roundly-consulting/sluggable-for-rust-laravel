@@ -52,8 +52,8 @@ pub use ascii::to_ascii;
 pub use config::SluggableConfig;
 pub use contract::SluggableApi;
 pub use definition::{
-    IntoScope, IntoSlugColumn, IntoSource, ResolvedDefinition, ScopePart, SlugColumn, SlugDefinition, SlugOptions,
-    Source, SourceValue,
+    IntoScope, IntoSlugColumn, IntoSource, MapColumn, ResolvedDefinition, ScopePart, SlugColumn, SlugDefinition,
+    SlugOptions, Source, SourceValue,
 };
 pub use enums::{
     ChangeReason, EmptySourcePolicy, KeyType, LocaleFallback, LocaleUniqueness, ManualSlugPolicy, RedirectStatus,
@@ -71,7 +71,7 @@ pub use manager::{ModelSlugs, SluggableManager};
 pub use models::{SlugHistory, SlugHistoryFactory};
 pub use provider::SluggableServiceProvider;
 pub use retry::retrying;
-pub use row::{LocaleMap, SlugRow};
+pub use row::{LocaleMap, LocaleMapValue, SlugRow};
 pub use rules::{ScopeValue, UniqueSlug, ValidSlug};
 pub use slugger::{CustomSlugger, SlugFormat, compose, is_normalized, is_reserved, is_safe_segment, slugify, truncate};
 

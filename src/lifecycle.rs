@@ -4,7 +4,6 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use laravel::db::Json;
 use laravel::event::{Dispatcher, Event};
 use laravel::model::{Changes, Created, Deleted, Draft, Model, UpdateBuilder, Updated};
 use package_toolkit_for_rust_laravel::reference::ModelRef;
@@ -212,8 +211,7 @@ pub(crate) fn apply<M: Model>(
         match (&definition.column, value) {
             (SlugColumn::Text(column), SlugValue::Text(text)) => *column.__get_mut(model) = text.unwrap_or_default(),
             (SlugColumn::Nullable(column), SlugValue::Text(text)) => *column.__get_mut(model) = text,
-            (SlugColumn::Map(column), SlugValue::Map(map)) => *column.__get_mut(model) = Json(map),
-            (SlugColumn::NullableMap(column), SlugValue::Map(map)) => *column.__get_mut(model) = nullable_map(map),
+            (SlugColumn::Map(column), SlugValue::Map(map)) => column.write(model, map),
             _ => {}
         }
     }
@@ -223,14 +221,9 @@ fn write_draft<M: Model>(draft: &mut Draft<M>, column: &SlugColumn<M>, value: Sl
     match (column, value) {
         (SlugColumn::Text(column), SlugValue::Text(text)) => draft.set(*column, text.unwrap_or_default()),
         (SlugColumn::Nullable(column), SlugValue::Text(text)) => draft.set(*column, text),
-        (SlugColumn::Map(column), SlugValue::Map(map)) => draft.set(*column, Json(map)),
-        (SlugColumn::NullableMap(column), SlugValue::Map(map)) => draft.set(*column, nullable_map(map)),
+        (SlugColumn::Map(column), SlugValue::Map(map)) => column.draft(draft, map),
         _ => {}
     }
-}
-
-fn nullable_map(map: LocaleMap) -> Option<Json<LocaleMap>> {
-    (!map.is_empty()).then_some(Json(map))
 }
 
 /// Registers `M` with the package: history and `SlugChanged` after its writes, history purged on
@@ -381,8 +374,7 @@ pub(crate) async fn write<M: Model>(
         builder = match (&definition.column, value) {
             (SlugColumn::Text(column), SlugValue::Text(text)) => builder.set(*column, text.unwrap_or_default()),
             (SlugColumn::Nullable(column), SlugValue::Text(text)) => builder.set(*column, text),
-            (SlugColumn::Map(column), SlugValue::Map(map)) => builder.set(*column, Json(map)),
-            (SlugColumn::NullableMap(column), SlugValue::Map(map)) => builder.set(*column, nullable_map(map)),
+            (SlugColumn::Map(column), SlugValue::Map(map)) => column.update(builder, map),
             _ => builder,
         };
     }

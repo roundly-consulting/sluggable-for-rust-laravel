@@ -34,9 +34,8 @@ impl WhereSlug {
         locales: &dyn SlugLocales,
     ) -> Result<Condition, SluggableError> {
         let column = definition.column_name();
-        let path = |locale: &str| match definition.column {
+        let path = |locale: &str| match &definition.column {
             SlugColumn::Map(map) => Some(map.path(locale)),
-            SlugColumn::NullableMap(map) => Some(map.path(locale)),
             SlugColumn::Text(_) | SlugColumn::Nullable(_) => None,
         };
         if !definition.is_localized() {

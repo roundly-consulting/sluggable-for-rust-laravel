@@ -1,10 +1,12 @@
 //! How a model's slug is made: the PHP twin's `SlugDefinition` / `SlugOptions`, over typed
 //! columns.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
-use laravel::db::{Condition, Decode, IntoExpr, Json};
-use laravel::model::{Changes, Column, Model};
+use laravel::db::{Builder, Condition, Decode, Expr, IntoExpr};
+use laravel::model::{Changes, Column, Draft, Model, UpdateBuilder};
 use laravel::time::Timestamp;
 use regex::Regex;
 use serde::de::DeserializeOwned;
@@ -16,7 +18,7 @@ use crate::enums::{
     UpdatePolicy,
 };
 use crate::locales::{SlugLocales, is_locale};
-use crate::row::{LocaleMap, SlugRow, TextValue};
+use crate::row::{LocaleMap, LocaleMapValue, SlugRow, TextValue};
 use crate::slugger::{CustomSlugger, SlugFormat};
 use crate::support::pattern;
 
@@ -46,10 +48,9 @@ pub enum SlugColumn<M> {
     Text(Column<M, String>),
     /// A nullable string column.
     Nullable(Column<M, Option<String>>),
-    /// A JSON locale map (`{"en": "hello", "sk": "ahoj"}`).
-    Map(Column<M, Json<LocaleMap>>),
-    /// A nullable JSON locale map.
-    NullableMap(Column<M, Option<Json<LocaleMap>>>),
+    /// A JSON locale map (`{"en": "hello", "sk": "ahoj"}`): `Json<LocaleMap>`, its `Option`, or
+    /// any other [`LocaleMapValue`] column.
+    Map(MapColumn<M>),
 }
 
 impl<M> Clone for SlugColumn<M> {
@@ -57,26 +58,24 @@ impl<M> Clone for SlugColumn<M> {
         match self {
             Self::Text(column) => Self::Text(*column),
             Self::Nullable(column) => Self::Nullable(*column),
-            Self::Map(column) => Self::Map(*column),
-            Self::NullableMap(column) => Self::NullableMap(*column),
+            Self::Map(column) => Self::Map(column.clone()),
         }
     }
 }
 
 impl<M> SlugColumn<M> {
     /// The column's name.
-    pub const fn name(&self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::Text(column) => column.name(),
             Self::Nullable(column) => column.name(),
             Self::Map(column) => column.name(),
-            Self::NullableMap(column) => column.name(),
         }
     }
 
     /// Whether the column is a locale map.
     pub const fn is_map(&self) -> bool {
-        matches!(self, Self::Map(_) | Self::NullableMap(_))
+        matches!(self, Self::Map(_))
     }
 
     /// The row's string slug (blank reads as none).
@@ -84,7 +83,7 @@ impl<M> SlugColumn<M> {
         let value = match self {
             Self::Text(column) => row.get(*column).and_then(TextValue::text),
             Self::Nullable(column) => row.get(*column).and_then(TextValue::text),
-            Self::Map(_) | Self::NullableMap(_) => None,
+            Self::Map(_) => None,
         };
         value.filter(|value| !crate::slugger::php_trim(value).is_empty())
     }
@@ -92,8 +91,7 @@ impl<M> SlugColumn<M> {
     /// The row's locale map (empty when unset).
     pub(crate) fn map(&self, row: &SlugRow<'_, M>) -> LocaleMap {
         match self {
-            Self::Map(column) => row.get(*column).and_then(TextValue::map),
-            Self::NullableMap(column) => row.get(*column).and_then(TextValue::map),
+            Self::Map(column) => column.read(row),
             Self::Text(_) | Self::Nullable(_) => None,
         }
         .unwrap_or_default()
@@ -118,15 +116,121 @@ impl<M> IntoSlugColumn<M> for Column<M, Option<String>> {
     }
 }
 
-impl<M> IntoSlugColumn<M> for Column<M, Json<LocaleMap>> {
+impl<M: 'static, T: LocaleMapValue> IntoSlugColumn<M> for Column<M, T> {
     fn into_slug_column(self) -> SlugColumn<M> {
-        SlugColumn::Map(self)
+        SlugColumn::Map(MapColumn {
+            access: Arc::new(TypedMap(self)),
+        })
     }
 }
 
-impl<M> IntoSlugColumn<M> for Column<M, Option<Json<LocaleMap>>> {
-    fn into_slug_column(self) -> SlugColumn<M> {
-        SlugColumn::NullableMap(self)
+/// A locale-map slug column, whatever [`LocaleMapValue`] type stores it.
+pub struct MapColumn<M> {
+    access: Arc<dyn MapAccess<M>>,
+}
+
+impl<M> Clone for MapColumn<M> {
+    fn clone(&self) -> Self {
+        Self {
+            access: Arc::clone(&self.access),
+        }
+    }
+}
+
+impl<M> MapColumn<M> {
+    /// The column's name.
+    pub fn name(&self) -> &'static str {
+        self.access.name()
+    }
+
+    /// The JSON path of `locale` inside the column, qualified with the model's table.
+    pub fn path(&self, locale: &str) -> Expr {
+        self.access.path(locale)
+    }
+
+    /// The row's map, or `None` when a draft doesn't set the column.
+    pub(crate) fn read(&self, row: &SlugRow<'_, M>) -> Option<LocaleMap> {
+        self.access.read(row)
+    }
+
+    /// Writes `map` onto the model in memory.
+    pub(crate) fn write(&self, model: &mut M, map: LocaleMap) {
+        self.access.write(model, map);
+    }
+
+    /// Sets `map` on a create's draft.
+    pub(crate) fn draft(&self, draft: &mut Draft<M>, map: LocaleMap) {
+        self.access.draft(draft, map);
+    }
+}
+
+impl<M: Model> MapColumn<M> {
+    /// Adds `map` to an update.
+    pub(crate) fn update<'a>(&self, builder: UpdateBuilder<'a, M>, map: LocaleMap) -> UpdateBuilder<'a, M> {
+        self.access.update(builder, map)
+    }
+
+    /// The maps of the rows `builder` matches.
+    pub(crate) async fn pluck(&self, builder: Builder<M>) -> laravel::Result<Vec<LocaleMap>> {
+        self.access.pluck(builder).await
+    }
+}
+
+type Maps = Pin<Box<dyn Future<Output = laravel::Result<Vec<LocaleMap>>> + Send>>;
+
+/// The typed operations of a map column, behind one object-safe trait.
+trait MapAccess<M>: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn path(&self, locale: &str) -> Expr;
+    fn read(&self, row: &SlugRow<'_, M>) -> Option<LocaleMap>;
+    fn write(&self, model: &mut M, map: LocaleMap);
+    fn draft(&self, draft: &mut Draft<M>, map: LocaleMap);
+    fn update<'a>(&self, builder: UpdateBuilder<'a, M>, map: LocaleMap) -> UpdateBuilder<'a, M>
+    where
+        M: Model;
+    fn pluck(&self, builder: Builder<M>) -> Maps
+    where
+        M: Model;
+}
+
+struct TypedMap<M, T>(Column<M, T>);
+
+impl<M: 'static, T: LocaleMapValue> MapAccess<M> for TypedMap<M, T> {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+
+    fn path(&self, locale: &str) -> Expr {
+        self.0.path(locale)
+    }
+
+    fn read(&self, row: &SlugRow<'_, M>) -> Option<LocaleMap> {
+        row.get(self.0).map(T::to_locale_map)
+    }
+
+    fn write(&self, model: &mut M, map: LocaleMap) {
+        // `Column::__get_mut` is the framework's (hidden) field accessor; it is the only way to
+        // set a column of a generic model.
+        *self.0.__get_mut(model) = T::from_locale_map(map);
+    }
+
+    fn draft(&self, draft: &mut Draft<M>, map: LocaleMap) {
+        draft.set(self.0, T::from_locale_map(map));
+    }
+
+    fn update<'a>(&self, builder: UpdateBuilder<'a, M>, map: LocaleMap) -> UpdateBuilder<'a, M>
+    where
+        M: Model,
+    {
+        builder.set(self.0, T::from_locale_map(map))
+    }
+
+    fn pluck(&self, builder: Builder<M>) -> Maps
+    where
+        M: Model,
+    {
+        let plucked = builder.pluck(self.0);
+        Box::pin(async move { Ok(plucked.await?.iter().map(T::to_locale_map).collect()) })
     }
 }
 
@@ -200,28 +304,11 @@ text_sources! {
     Option<i32> => |value: &Option<i32>| value.map(|value| value.to_string()),
 }
 
-impl<M: 'static> IntoSource<M> for Column<M, Json<LocaleMap>> {
+impl<M: 'static, T: LocaleMapValue> IntoSource<M> for Column<M, T> {
     fn into_source(self) -> Source<M> {
         Source {
             column: Some(self.name()),
-            read: Arc::new(move |row, _| {
-                SourceValue::Map(row.get(self).map_or_else(LocaleMap::new, |map| map.0.clone()))
-            }),
-        }
-    }
-}
-
-impl<M: 'static> IntoSource<M> for Column<M, Option<Json<LocaleMap>>> {
-    fn into_source(self) -> Source<M> {
-        Source {
-            column: Some(self.name()),
-            read: Arc::new(move |row, _| {
-                SourceValue::Map(
-                    row.get(self)
-                        .and_then(|map| map.as_ref().map(|map| map.0.clone()))
-                        .unwrap_or_default(),
-                )
-            }),
+            read: Arc::new(move |row, _| SourceValue::Map(row.get(self).map_or_default(T::to_locale_map))),
         }
     }
 }

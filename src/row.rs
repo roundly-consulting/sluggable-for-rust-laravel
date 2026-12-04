@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use laravel::db::Json;
-use laravel::model::{Changes, Column, Draft};
+use laravel::db::{Decode, IntoExpr, Json};
+use laravel::model::{__Json, Changes, Column, Draft};
 
 /// A locale map column: `{"en": "hello", "sk": "ahoj"}`.
 pub type LocaleMap = BTreeMap<String, String>;
@@ -60,16 +60,11 @@ impl<'a, M> SlugRow<'a, M> {
 /// A column a slug can be read from or written to, typed by its storage.
 pub(crate) trait TextValue {
     fn text(&self) -> Option<String>;
-    fn map(&self) -> Option<LocaleMap>;
 }
 
 impl TextValue for String {
     fn text(&self) -> Option<String> {
         Some(self.clone())
-    }
-
-    fn map(&self) -> Option<LocaleMap> {
-        None
     }
 }
 
@@ -77,28 +72,39 @@ impl TextValue for Option<String> {
     fn text(&self) -> Option<String> {
         self.clone()
     }
+}
 
-    fn map(&self) -> Option<LocaleMap> {
-        None
+/// A column type that holds a locale map: `Json<LocaleMap>`, or another crate's map type such as
+/// the translatable twin's `Translations` (the PHP twin's `ProvidesLocaleMaps` seam). Slug and
+/// source columns of such a type are read and written through it.
+pub trait LocaleMapValue: Clone + IntoExpr + Decode + __Json + Send + Sync + 'static {
+    /// The map the value holds.
+    fn to_locale_map(&self) -> LocaleMap;
+
+    /// The value holding `map`.
+    fn from_locale_map(map: LocaleMap) -> Self;
+}
+
+impl LocaleMapValue for Json<LocaleMap> {
+    fn to_locale_map(&self) -> LocaleMap {
+        self.0.clone()
+    }
+
+    fn from_locale_map(map: LocaleMap) -> Self {
+        Self(map)
     }
 }
 
-impl TextValue for Json<LocaleMap> {
-    fn text(&self) -> Option<String> {
-        None
+/// A nullable map column: NULL reads as an empty map, and an empty map is written as NULL.
+impl<T: LocaleMapValue> LocaleMapValue for Option<T>
+where
+    Self: IntoExpr + Decode,
+{
+    fn to_locale_map(&self) -> LocaleMap {
+        self.as_ref().map_or_default(T::to_locale_map)
     }
 
-    fn map(&self) -> Option<LocaleMap> {
-        Some(self.0.clone())
-    }
-}
-
-impl TextValue for Option<Json<LocaleMap>> {
-    fn text(&self) -> Option<String> {
-        None
-    }
-
-    fn map(&self) -> Option<LocaleMap> {
-        Some(self.as_ref().map_or_else(LocaleMap::new, |map| map.0.clone()))
+    fn from_locale_map(map: LocaleMap) -> Self {
+        (!map.is_empty()).then(|| T::from_locale_map(map))
     }
 }
