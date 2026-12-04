@@ -31,9 +31,22 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = laravel::Result<T>>,
 {
+    let connection = match M::META.connection {
+        Some(name) => laravel::db::connection(name),
+        None => laravel::db::default_connection(),
+    }?;
     let mut attempt = 0;
     loop {
-        let error = match write().await {
+        // Each attempt runs in its own transaction, a savepoint inside the caller's: a failed
+        // statement aborts a whole PostgreSQL transaction, and only the savepoint lets the retry
+        // run. Retries probe with locking reads, which see the row that won the race under
+        // MySQL's REPEATABLE READ (the PHP twin's `CollisionRetrier`).
+        let attempted = if attempt == 0 {
+            connection.transaction(async |_| write().await).await
+        } else {
+            state::locking(connection.transaction(async |_| write().await)).await
+        };
+        let error = match attempted {
             Ok(value) => return Ok(value),
             Err(error) => error,
         };

@@ -3,7 +3,6 @@ use package_toolkit_for_rust_laravel::database::query;
 
 use crate::SluggableError;
 use crate::data::{GenerationTrigger, RegenerateSlugsData, RegeneratedSlug, RegenerationReport, SlugChange};
-use crate::enums::RegenerationMode;
 use crate::events::SlugsRegenerated;
 use crate::lifecycle::{self, Sluggable};
 use crate::state::{self, Flags};
@@ -52,7 +51,7 @@ impl RegenerateSlugs {
                     &model,
                     None,
                     GenerationTrigger::Command,
-                    data.mode,
+                    Some(data.mode),
                     data.force,
                     (!data.columns.is_empty()).then(|| data.columns.clone()),
                     (!data.locales.is_empty()).then(|| data.locales.clone()),
@@ -60,11 +59,15 @@ impl RegenerateSlugs {
                     locales.as_ref(),
                 )
                 .await?;
+                let key = M::META.key.get(&model).to_string();
+                if data.dry_run {
+                    // Nothing is written, so nothing reads the values back.
+                    state::finish(M::META.morph, Some(&key));
+                }
                 if generation.changes.is_empty() {
                     continue;
                 }
                 report.changed += 1;
-                let key = M::META.key.get(&model).to_string();
                 for change in &generation.changes {
                     if report.samples.len() < SAMPLES {
                         report.samples.push(RegeneratedSlug {
@@ -77,7 +80,7 @@ impl RegenerateSlugs {
                     continue;
                 }
                 let flags = Flags {
-                    applying: true,
+                    applying: Some(M::META.morph),
                     unlocked: data.force,
                     silent: data.without_events,
                     force_history: data.with_history,
@@ -116,7 +119,7 @@ impl RegenerateSlugs {
             model,
             None,
             GenerationTrigger::Manual,
-            RegenerationMode::All,
+            None,
             false,
             columns,
             locales_filter,
@@ -129,7 +132,7 @@ impl RegenerateSlugs {
         }
         state::with_flags(
             Flags {
-                applying: true,
+                applying: Some(M::META.morph),
                 ..Flags::default()
             },
             lifecycle::write(model, &definitions, generation.writes),

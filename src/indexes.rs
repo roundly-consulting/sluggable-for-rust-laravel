@@ -72,6 +72,8 @@ pub struct SlugIndexSpec {
     pub deleted_at: String,
     /// The slug's `max_length` (MySQL generated column length).
     pub max_length: usize,
+    /// The model's connection (`None`: the default one).
+    pub connection: Option<String>,
 }
 
 /// One planned index.
@@ -299,14 +301,17 @@ impl SlugIndexReport {
     }
 }
 
-/// Creates the indexes `spec` needs on the default connection, skipping existing ones.
+/// Creates the indexes `spec` needs on its connection, skipping existing ones.
 ///
 /// # Errors
 ///
 /// [`SluggableError::UnsupportedDriver`] on an engine without slug index DDL, an invalid spec
 /// (see [`plan`]), a missing soft-delete column, or a failing statement.
 pub async fn ensure(spec: &SlugIndexSpec, dry_run: bool) -> Result<SlugIndexReport, SluggableError> {
-    let connection = laravel::db::default_connection()?;
+    let connection = match &spec.connection {
+        Some(name) => laravel::db::connection(name),
+        None => laravel::db::default_connection(),
+    }?;
     let engine = Engine::of(connection.driver());
     if !spec.include_trashed && !connection.schema().has_column(&spec.table, &spec.deleted_at).await? {
         return Err(SluggableError::invalid(format!(

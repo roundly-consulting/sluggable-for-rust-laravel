@@ -7,9 +7,6 @@ use crate::definition::{ResolvedDefinition, SlugColumn};
 use crate::locales::{SlugLocales, locale_identifier};
 use crate::row::{LocaleMap, SlugRow};
 
-/// Rows a locale-chain lookup reads before picking the best match.
-const CANDIDATES: u64 = 100;
-
 /// Finds a model by slug: the PHP twin's `whereSlug` + `orderBySlugPreference` + `findBySlug`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FindBySlug;
@@ -43,21 +40,17 @@ impl FindBySlug {
                     Some(locale) => vec![locale_identifier(locale)?],
                     None => definition.chain(locales, None),
                 };
-                let Some(condition) = map_condition(&column, &chain, slug) else {
-                    return Ok(None);
-                };
-                let rows = builder.filter(condition).limit(CANDIDATES).get().await?;
-                chain.iter().find_map(|locale| {
-                    rows.iter()
-                        .find(|row| {
-                            definition
-                                .column
-                                .map(&SlugRow::Model(row))
-                                .get(locale)
-                                .is_some_and(|value| value == slug)
-                        })
-                        .cloned()
-                })
+                // One query per locale of the chain, in order: earlier locales win, however many
+                // rows hold the slug in a later one.
+                for locale in &chain {
+                    let Some(condition) = map_condition(&column, std::slice::from_ref(locale), slug) else {
+                        return Ok(None);
+                    };
+                    if let Some(found) = builder.clone().filter(condition).first().await? {
+                        return Ok(Some(found));
+                    }
+                }
+                None
             }
         })
     }

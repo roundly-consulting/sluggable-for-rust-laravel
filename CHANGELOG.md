@@ -18,3 +18,20 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - Regeneration (inline or queued), duplicate detection, unique slug indexes and history pruning,
   with the `sluggable:regenerate`, `sluggable:duplicates`, `sluggable:indexes` and
   `sluggable:prune-history` commands.
+- `ModelSlugs::where_slug`, `where_slug_in`, `where_slug_in_any_locale` (query conditions, `LocaleMatch`) and
+  `order_by_slug_preference`, the PHP twin's query scopes.
+
+### Fixed
+
+- `without_generation`, `unlocked` and the regeneration flags are task-local: they no longer leak past a cancelled
+  future, into `join!` siblings or into queued jobs.
+- `retrying()` works inside a transaction (each attempt in a savepoint) and re-probes with a shared lock.
+- `UniqueSlug` scope values bind as the column's type (PostgreSQL integer scopes).
+- The route key fallback follows the model's key type (uuid/ulid and string keys).
+- Locale-map slugs transliterate with each locale's language.
+- Hook updates and `recompute` keep a suffixed slug whose base is still taken.
+- A definition without history neither redirects nor avoids reuse; history caps `max_length` at 255.
+- A restore that re-suffixes reports `ChangeReason::Restored`; dry runs leave no recorded reasons behind.
+- The moved-slug redirect stays on the app's own origin.
+- Locale-map lookups are no longer capped at 100 candidate rows.
+- Slug indexes are created on the model's connection.

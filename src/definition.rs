@@ -7,6 +7,7 @@ use laravel::db::{Condition, Decode, IntoExpr, Json};
 use laravel::model::{Changes, Column, Model};
 use laravel::time::Timestamp;
 use regex::Regex;
+use serde::de::DeserializeOwned;
 
 use crate::SluggableError;
 use crate::config::SluggableConfig;
@@ -236,6 +237,10 @@ pub trait ScopePart<M>: Send + Sync {
     fn changed(&self, changes: &Changes<M>) -> bool;
     /// The model's value, for reports.
     fn describe(&self, model: &M) -> String;
+    /// The condition matching `value` (from a rule or a request), bound with the column's own
+    /// type: text input is read as the number an integer column holds, so PostgreSQL never
+    /// compares a `bigint` column with text. `None` when `value` can't be the column's.
+    fn condition_for(&self, value: &serde_json::Value) -> Option<Condition>;
 }
 
 struct ScopeColumn<M, T>(Column<M, T>);
@@ -243,7 +248,7 @@ struct ScopeColumn<M, T>(Column<M, T>);
 impl<M, T> ScopePart<M> for ScopeColumn<M, T>
 where
     M: Send + Sync,
-    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + Send + Sync + 'static,
+    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + DeserializeOwned + Send + Sync + 'static,
 {
     fn name(&self) -> &'static str {
         self.0.name()
@@ -263,6 +268,22 @@ where
     fn describe(&self, model: &M) -> String {
         format!("{:?}", self.0.get(model))
     }
+
+    fn condition_for(&self, value: &serde_json::Value) -> Option<Condition> {
+        if value.is_null() {
+            return Some(laravel::db::col(self.0.name()).is_null());
+        }
+        let decoded = serde_json::from_value::<T>(value.clone())
+            .ok()
+            .or_else(|| match value {
+                serde_json::Value::String(text) => serde_json::from_str::<T>(text.trim()).ok(),
+                serde_json::Value::Number(number) => {
+                    serde_json::from_value::<T>(serde_json::Value::String(number.to_string())).ok()
+                }
+                _ => None,
+            })?;
+        Some(self.0.eq(decoded))
+    }
 }
 
 /// Converts a typed column into a scope column.
@@ -275,7 +296,7 @@ pub trait IntoScope<M> {
 impl<M, T> IntoScope<M> for Column<M, T>
 where
     M: Send + Sync + 'static,
-    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + Send + Sync + 'static,
+    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + DeserializeOwned + Send + Sync + 'static,
 {
     fn into_scope(self) -> Arc<dyn ScopePart<M>> {
         Arc::new(ScopeColumn(self))
@@ -860,7 +881,14 @@ impl<M: Model> SlugDefinition<M> {
         reserved.extend(self.reserved.iter().cloned());
         reserved.retain(|word| !word.is_empty());
 
-        let history = config.history;
+        // The definition's own flag gates redirect and reuse (PHP's `$historyEnabled`).
+        let history = self.keep_history.unwrap_or(config.history);
+        if history && max_length > HISTORY_SLUG_LENGTH {
+            return Err(invalid_option(
+                "maxLength",
+                "slug history stores at most 255 characters; lower maxLength or turn history off",
+            ));
+        }
         Ok(ResolvedDefinition {
             column: self.column.clone(),
             sources: self.sources.clone(),
@@ -876,7 +904,10 @@ impl<M: Model> SlugDefinition<M> {
                 slugger: self.slugger.clone(),
                 max_source_length: usize::try_from(config.max_source_length.get()).unwrap_or(2000),
             },
+            // A locale map transliterates each locale with its own language; only a string slug
+            // falls back to the configured one.
             language: match &self.language {
+                Language::Default if self.column.is_map() => Language::Fixed(None),
                 Language::Default => {
                     Language::Fixed(Some(config.language.clone()).filter(|language| !language.is_empty()))
                 }
@@ -909,13 +940,16 @@ impl<M: Model> SlugDefinition<M> {
             fallback_locale: self.fallback_locale.clone().unwrap_or_default(),
             route_key: self.route_key,
             key_fallback: self.key_fallback.unwrap_or(config.key_fallback),
-            keep_history: self.keep_history.unwrap_or(history),
-            redirect_from_history: self.redirect_from_history.unwrap_or(history && config.history_redirect),
-            avoid_historical: self.avoid_historical.unwrap_or(config.avoid_reuse),
+            keep_history: history,
+            redirect_from_history: history && self.redirect_from_history.unwrap_or(config.history_redirect),
+            avoid_historical: history && self.avoid_historical.unwrap_or(config.avoid_reuse),
             retries,
         })
     }
 }
+
+/// The length of `slug_history.slug`.
+const HISTORY_SLUG_LENGTH: usize = 255;
 
 fn invalid_option(option: &str, reason: &str) -> SluggableError {
     SluggableError::invalid(format!("The slug option [{option}] is invalid: {reason}."))

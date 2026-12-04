@@ -79,6 +79,7 @@ impl GenerateSlugs {
             previous
         };
         let manual = current.is_some()
+            && !is_written(request, definition, None, current.as_ref())
             && match request.trigger {
                 GenerationTrigger::Creating => true,
                 GenerationTrigger::Restoring | GenerationTrigger::Manual | GenerationTrigger::Command => false,
@@ -143,6 +144,7 @@ impl GenerateSlugs {
             let value = current.get(locale).cloned();
             let previous = original.get(locale).cloned();
             let manual = value.is_some()
+                && !is_written(request, definition, Some(locale), value.as_ref())
                 && request.trigger != GenerationTrigger::Restoring
                 && (request.trigger == GenerationTrigger::Creating
                     || (request.trigger == GenerationTrigger::Updating && value != previous));
@@ -202,6 +204,7 @@ impl GenerateSlugs {
                     generator::unique(&probe, definition, slot.locale, &seed).await?
                 };
                 return Ok(Decision::Set(record::<M>(
+                    request,
                     definition,
                     &slot,
                     value,
@@ -284,7 +287,7 @@ impl GenerateSlugs {
         };
 
         if let Some(current) = slot.current.as_deref()
-            && request.mode != RegenerationMode::All
+            && request.mode != Some(RegenerationMode::All)
         {
             let base = generator::compose(&request.row, definition, slot.locale, &seed, None)?;
             if current == base
@@ -305,7 +308,7 @@ impl GenerateSlugs {
         } else {
             ChangeReason::Regenerated
         };
-        Ok(Some(record::<M>(definition, &slot, value, reason, generation)))
+        Ok(Some(record::<M>(request, definition, &slot, value, reason, generation)))
     }
 
     #[allow(clippy::too_many_arguments)] // Mirrors the PHP twin's `keepsSuffixed()`.
@@ -363,7 +366,7 @@ impl GenerateSlugs {
                 UpdatePolicy::Always => true,
             },
             GenerationTrigger::Manual | GenerationTrigger::Command => {
-                request.mode != RegenerationMode::Missing || current.is_none()
+                request.mode != Some(RegenerationMode::Missing) || current.is_none()
             }
         }
     }
@@ -410,7 +413,7 @@ impl GenerateSlugs {
         } else {
             ChangeReason::Regenerated
         };
-        Ok(Some(record::<M>(definition, &slot, value, reason, generation)))
+        Ok(Some(record::<M>(request, definition, &slot, value, reason, generation)))
     }
 
     fn unrecorded_seed<M: Model>(
@@ -514,14 +517,48 @@ enum Decision {
     Set(String),
 }
 
+/// The row's key as the state stores it (`None` for a new row).
+fn row_key<M: Model>(request: &GenerateSlugsRequest<'_, M>) -> Option<String> {
+    request.key.as_ref().map(ToString::to_string)
+}
+
+/// Whether the slot holds a value a generation pass wrote (the package's own, never manual).
+fn is_written<M: Model>(
+    request: &GenerateSlugsRequest<'_, M>,
+    definition: &ResolvedDefinition<M>,
+    locale: Option<&str>,
+    value: Option<&String>,
+) -> bool {
+    value.is_some()
+        && state::written(
+            M::META.morph,
+            row_key(request).as_deref(),
+            definition.column_name(),
+            locale,
+        )
+        .as_ref()
+            == value
+}
+
 fn record<M: Model>(
+    request: &GenerateSlugsRequest<'_, M>,
     definition: &ResolvedDefinition<M>,
     slot: &Slot<'_>,
     value: String,
     reason: ChangeReason,
     generation: &mut SlugGeneration,
 ) -> String {
-    state::remember(M::META.morph, definition.column_name(), slot.locale, &value, reason);
+    // Only a value that changes the slot is read back, by the next pass or the row's listener.
+    if Some(&value) != slot.current.as_ref() {
+        state::remember(
+            M::META.morph,
+            row_key(request).as_deref(),
+            definition.column_name(),
+            slot.locale,
+            &value,
+            reason,
+        );
+    }
     if Some(&value) != slot.previous.as_ref() {
         generation.changes.push(SlugChange {
             column: definition.column_name().to_owned(),

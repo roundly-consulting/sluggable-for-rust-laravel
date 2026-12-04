@@ -2,12 +2,14 @@
 //! taken), with the PHP twin's checks and messages (`sluggable::validation.*`).
 
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use laravel::db::{Condition, col};
 use laravel::model::Model;
 use laravel::validation::{Field, InputValue, Message, RuleError, ValidationRule};
 use package_toolkit_for_rust_laravel::translation::trans_with;
 
+use crate::definition::ScopePart;
 use crate::enums::ManualSlugPolicy;
 use crate::generator;
 use crate::lifecycle::{self, Sluggable};
@@ -151,12 +153,18 @@ impl From<String> for ScopeValue {
 }
 
 impl ScopeValue {
-    fn condition(&self, column: &str) -> Condition {
-        match self {
-            Self::Integer(value) => col(column).eq(*value),
-            Self::Text(value) => col(column).eq(value.clone()),
-            Self::Null => col(column).is_null(),
-        }
+    /// The condition on the scope column, bound with the column's own type; a value the column
+    /// can't hold matches no row.
+    fn condition<M>(&self, scope: &dyn ScopePart<M>) -> Condition {
+        let value = match self {
+            Self::Integer(value) => serde_json::Value::from(*value),
+            Self::Text(value) => serde_json::Value::String(value.clone()),
+            Self::Null => serde_json::Value::Null,
+        };
+        scope.condition_for(&value).unwrap_or_else(|| {
+            let column = col(scope.name());
+            column.clone().is_null() & column.is_not_null()
+        })
     }
 
     fn from_input(value: &InputValue) -> Option<Self> {
@@ -268,12 +276,13 @@ impl<M: Sluggable> UniqueSlug<M> {
     fn scope_values(
         &self,
         field: &Field<'_>,
-        scope_columns: &[&'static str],
+        scope_columns: &[Arc<dyn ScopePart<M>>],
     ) -> Result<Vec<(String, Condition)>, SluggableError> {
         let mut values = Vec::new();
-        for column in scope_columns {
+        for scope in scope_columns {
+            let column = &scope.name();
             if let Some((_, value)) = self.wheres.iter().find(|(name, _)| name == column) {
-                values.push(((*column).to_owned(), value.condition(column)));
+                values.push(((*column).to_owned(), value.condition(scope.as_ref())));
             } else if self.within.is_some() {
                 // Read from the model through the scope column itself.
             } else if let Some(value) = self
@@ -284,7 +293,7 @@ impl<M: Sluggable> UniqueSlug<M> {
                 .flatten()
                 .and_then(ScopeValue::from_input)
             {
-                values.push(((*column).to_owned(), value.condition(column)));
+                values.push(((*column).to_owned(), value.condition(scope.as_ref())));
             } else {
                 return Err(SluggableError::invalid(format!(
                     "UniqueSlug needs a value for the scope column [{column}]: pass it with where_scope(), within() or scope_from_input()."
@@ -327,7 +336,7 @@ impl<M: Sluggable> UniqueSlug<M> {
             locales.as_ref(),
         );
         probe.locales = locales.supported();
-        probe.scope_values = self.scope_values(field, &definition.scope_column_names())?;
+        probe.scope_values = self.scope_values(field, &definition.scope_columns)?;
         generator::is_taken(&probe, &definition, locale, &candidate).await
     }
 }

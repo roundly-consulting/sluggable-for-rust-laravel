@@ -197,6 +197,7 @@ fn index_plans_reject_bad_identifiers_and_cover_mysql_generated_columns() {
         locales: locales.iter().map(|locale| (*locale).to_owned()).collect(),
         deleted_at: "deleted_at".to_owned(),
         max_length: 1000,
+        connection: None,
     };
     let live = plan(&spec(SlugStorage::String, false, &[]), Engine::Mysql).unwrap();
     assert_eq!(live[0].generated_column.as_deref(), Some("slug__live"));

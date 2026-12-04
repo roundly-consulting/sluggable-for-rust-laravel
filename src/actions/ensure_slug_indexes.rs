@@ -54,6 +54,7 @@ impl EnsureSlugIndexes {
                     .trashed
                     .map_or_else(|| "deleted_at".to_owned(), |column| column.name().to_owned()),
                 max_length: definition.format.max_length,
+                connection: M::META.connection.map(str::to_owned),
             })
             .collect()
     }

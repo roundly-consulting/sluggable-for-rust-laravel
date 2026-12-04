@@ -2,17 +2,19 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use laravel::db::Condition;
+use laravel::model::{KeySource, Model, ModelKey};
 use package_toolkit_for_rust_laravel::async_trait;
 
 use crate::actions::{
-    EnsureSlugIndexes, FindBySlug, FindDuplicateSlugs, GenerateSlug, GenerateSlugs, PruneSlugHistory,
-    QueueSlugRegeneration, RegenerateSlugs, ResolveSlugFromHistory,
+    EnsureSlugIndexes, FindBySlug, FindDuplicateSlugs, GenerateSlug, GenerateSlugs, OrderBySlugPreference,
+    PruneSlugHistory, QueueSlugRegeneration, RegenerateSlugs, ResolveSlugFromHistory, WhereSlug,
 };
 use crate::data::{
-    GenerateSlugsRequest, GenerationTrigger, RegenerateSlugsData, RegenerationReport, SlugChange, SlugDuplicate,
+    GenerateSlugsRequest, GenerationTrigger, LocaleMatch, RegenerateSlugsData, RegenerationReport, SlugChange,
+    SlugDuplicate,
 };
 use crate::definition::ResolvedDefinition;
-use crate::enums::RegenerationMode;
 use crate::indexes::SlugIndexReport;
 use crate::lifecycle::{self, Sluggable};
 use crate::locales::SlugLocales;
@@ -184,6 +186,74 @@ impl<M: Sluggable> ModelSlugs<M> {
             })
     }
 
+    /// The condition matching rows whose slug (of `column`, default: the route-key column) is
+    /// `slug`: in `locale`, or through the locale chain. The PHP twin's `whereSlug` scope; filter
+    /// any query with it (`Post::query().filter(..)`).
+    ///
+    /// # Errors
+    ///
+    /// An invalid definition or locale, or a locale on a string slug column.
+    pub async fn where_slug(
+        &self,
+        slug: &str,
+        column: Option<&str>,
+        locale: Option<&str>,
+    ) -> Result<Condition, SluggableError> {
+        self.where_slug_in([slug], column, locale).await
+    }
+
+    /// Like [`where_slug`](Self::where_slug), for any of `slugs` (`whereSlugIn`).
+    ///
+    /// # Errors
+    ///
+    /// An invalid definition or locale, or a locale on a string slug column.
+    pub async fn where_slug_in(
+        &self,
+        slugs: impl IntoIterator<Item = impl Into<String>>,
+        column: Option<&str>,
+        locale: Option<&str>,
+    ) -> Result<Condition, SluggableError> {
+        let definition = self.definition(column)?;
+        let locales = lifecycle::locales().await;
+        let slugs: Vec<String> = slugs.into_iter().map(Into::into).collect();
+        let locale = locale.map_or(LocaleMatch::Chain, |locale| LocaleMatch::Only(locale.to_owned()));
+        WhereSlug::new().execute(&definition, &slugs, &locale, locales.as_ref())
+    }
+
+    /// The condition matching rows whose slug is `slug` in any locale a lookup may resolve
+    /// (`whereSlugInAnyLocale`).
+    ///
+    /// # Errors
+    ///
+    /// An invalid definition.
+    pub async fn where_slug_in_any_locale(
+        &self,
+        slug: &str,
+        column: Option<&str>,
+    ) -> Result<Condition, SluggableError> {
+        let definition = self.definition(column)?;
+        let locales = lifecycle::locales().await;
+        WhereSlug::new().execute(&definition, &[slug.to_owned()], &LocaleMatch::Any, locales.as_ref())
+    }
+
+    /// Sorts loaded `models` so the one whose current-locale slug is `slug` comes first, then the
+    /// fallback locale's (`orderBySlugPreference`, applied in memory).
+    ///
+    /// # Errors
+    ///
+    /// An invalid definition.
+    pub async fn order_by_slug_preference(
+        &self,
+        models: &mut [M],
+        slug: &str,
+        column: Option<&str>,
+    ) -> Result<(), SluggableError> {
+        let definition = self.definition(column)?;
+        let locales = lifecycle::locales().await;
+        OrderBySlugPreference::new().execute(&definition, models, slug, locales.as_ref());
+        Ok(())
+    }
+
     /// The model that used to have `slug` (and isn't soft-deleted), newest entry first.
     ///
     /// # Errors
@@ -222,11 +292,14 @@ impl<M: Sluggable> ModelSlugs<M> {
         {
             return Ok(found);
         }
-        if definition.key_fallback && is_key_shaped(value) {
-            let key = crate::support::keys_condition(M::META.key.name(), &[value.to_owned()]);
-            if let Some(found) = crate::actions::live::<M>(&definition).filter(key).first().await? {
-                return Ok(found);
-            }
+        if definition.key_fallback
+            && let Some(key) = key_shaped::<M>(value)
+            && let Some(found) = crate::actions::live::<M>(&definition)
+                .filter(M::META.key.eq(key))
+                .first()
+                .await?
+        {
+            return Ok(found);
         }
         if !definition.redirect_from_history {
             return Err(not_found());
@@ -308,7 +381,7 @@ impl<M: Sluggable> ModelSlugs<M> {
                     key: Some(M::META.key.get(model).clone()),
                     changes: None,
                     trigger: GenerationTrigger::Manual,
-                    mode: RegenerationMode::All,
+                    mode: None,
                     force: false,
                     columns,
                     locales: locales_filter,
@@ -385,7 +458,19 @@ fn is_bindable<M>(value: &str, definition: &ResolvedDefinition<M>) -> bool {
     !value.is_empty() && value.chars().count() <= definition.format.max_length && !value.chars().any(char::is_control)
 }
 
-/// Whether a route value may be an integer key (the PHP twin's check for `int` keys).
-fn is_key_shaped(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 18 && value.bytes().all(|byte| byte.is_ascii_digit())
+/// The key a route value names, when it is shaped like `M`'s key: at most 18 digits for an
+/// integer key, a valid uuid/ulid for a generated one, never for a plain string key (the PHP
+/// twin's `sluggableIsKeyShaped`). The key binds with its own type, so PostgreSQL never compares
+/// a uuid column with a number.
+fn key_shaped<M: Model>(value: &str) -> Option<M::Key> {
+    match M::Key::source() {
+        KeySource::Database => {
+            (!value.is_empty() && value.len() <= 18 && value.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| value.parse::<u64>().ok())
+                .flatten()
+                .and_then(|number| serde_json::from_value(serde_json::Value::from(number)).ok())
+        }
+        KeySource::Generated(_) => serde_json::from_value(serde_json::Value::String(value.to_owned())).ok(),
+        KeySource::Input => None,
+    }
 }

@@ -193,6 +193,7 @@ fn index_ddl_matches_php() {
             locales: strings(&case["locales"]),
             deleted_at: "deleted_at".to_owned(),
             max_length: 255,
+            connection: None,
         };
         let planned = plan(&spec, Engine::from_driver(&text(case, "driver")).unwrap()).unwrap();
         let actual: Vec<Value> = planned

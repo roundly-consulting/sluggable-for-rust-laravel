@@ -22,6 +22,18 @@ pub enum GenerationTrigger {
     Command,
 }
 
+/// Which locales of a locale-map slug a lookup reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum LocaleMatch {
+    /// The definition's fallback chain from the current locale (`whereSlug` without a locale).
+    #[default]
+    Chain,
+    /// One locale only.
+    Only(String),
+    /// Every locale a lookup may resolve (`whereSlugInAnyLocale`).
+    Any,
+}
+
 /// One slug that changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlugChange {
@@ -61,7 +73,8 @@ pub struct GenerateSlugsRequest<'a, M: Model> {
     pub(crate) key: Option<M::Key>,
     pub(crate) changes: Option<&'a Changes<M>>,
     pub(crate) trigger: GenerationTrigger,
-    pub(crate) mode: RegenerationMode,
+    /// The regeneration mode of a regenerate run; `None` recomputes (never churns a suffix).
+    pub(crate) mode: Option<RegenerationMode>,
     pub(crate) force: bool,
     pub(crate) columns: Option<Vec<String>>,
     pub(crate) locales: Option<Vec<String>>,

@@ -1,5 +1,5 @@
 //! Renders [`SluggableError::Moved`] as a redirect to the model's current slug: the path segment
-//! holding the old slug is replaced and the query string kept (the PHP twin's
+//! holding the old slug is replaced, the query string kept and the URL made absolute (the PHP twin's
 //! `SlugMovedException::render`).
 
 use laravel::http::{Method, Redirect, Request};
@@ -27,7 +27,9 @@ pub(crate) fn moved(request: &Request, requested: &str, current: &str, status: u
         .enumerate()
         .map(|(position, segment)| if position == *index { encoded.as_str() } else { segment })
         .collect();
-    let mut url = target.join("/");
+    // An absolute URL on the app's origin, as PHP's `toRoute` builds: a request path starting
+    // with `//` would otherwise turn into a scheme-relative, off-site `Location`.
+    let mut url = format!("{}{}", laravel::url::to("/"), target.join("/"));
     if let Some(query) = request.uri().query() {
         url.push('?');
         url.push_str(query);

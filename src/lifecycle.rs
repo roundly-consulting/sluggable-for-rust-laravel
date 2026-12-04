@@ -98,7 +98,7 @@ pub(crate) fn definitions<M: Sluggable>() -> Result<Vec<ResolvedDefinition<M>>, 
 ///
 /// A [`SluggableError`] (as a framework error) when a slug can't be made.
 pub async fn creating<M: Sluggable>(draft: &mut Draft<M>) -> laravel::Result<()> {
-    if !state::is_generation_enabled() || state::is_applying() {
+    if !state::is_generation_enabled() || state::is_applying(M::META.morph) {
         return Ok(());
     }
     let definitions = definitions::<M>()?;
@@ -111,7 +111,7 @@ pub async fn creating<M: Sluggable>(draft: &mut Draft<M>) -> laravel::Result<()>
                 key: None,
                 changes: None,
                 trigger: GenerationTrigger::Creating,
-                mode: RegenerationMode::All,
+                mode: None,
                 force: false,
                 columns: None,
                 locales: None,
@@ -134,7 +134,7 @@ pub async fn creating<M: Sluggable>(draft: &mut Draft<M>) -> laravel::Result<()>
 ///
 /// A [`SluggableError`] (as a framework error) when a slug can't be made or is locked.
 pub async fn updating<M: Sluggable>(model: &mut M, changes: &Changes<M>) -> laravel::Result<()> {
-    if !state::is_generation_enabled() || state::is_applying() {
+    if !state::is_generation_enabled() || state::is_applying(M::META.morph) {
         return Ok(());
     }
     let definitions = definitions::<M>()?;
@@ -154,7 +154,7 @@ pub async fn updating<M: Sluggable>(model: &mut M, changes: &Changes<M>) -> lara
             model,
             Some(changes),
             *trigger,
-            RegenerationMode::All,
+            None,
             false,
             None,
             None,
@@ -172,7 +172,7 @@ pub(crate) async fn generate_for<M: Sluggable>(
     model: &M,
     changes: Option<&Changes<M>>,
     trigger: GenerationTrigger,
-    mode: RegenerationMode,
+    mode: Option<RegenerationMode>,
     force: bool,
     columns: Option<Vec<String>>,
     locales_filter: Option<Vec<String>>,
@@ -255,6 +255,18 @@ pub fn observe<M: Sluggable>(events: &mut Dispatcher) {
 
 /// After a create or update: the slugs that changed go to the history and out as `SlugChanged`.
 pub(crate) async fn saved<M: Sluggable>(model: &M, changes: Option<&Changes<M>>) -> Result<(), SluggableError> {
+    // A create's hook knew no key yet; an update's did.
+    let key = changes.map(|_| M::META.key.get(model).to_string());
+    let result = persist(model, changes, key.as_deref()).await;
+    state::finish(M::META.morph, key.as_deref());
+    result
+}
+
+async fn persist<M: Sluggable>(
+    model: &M,
+    changes: Option<&Changes<M>>,
+    key: Option<&str>,
+) -> Result<(), SluggableError> {
     if !state::is_generation_enabled() {
         return Ok(());
     }
@@ -270,6 +282,7 @@ pub(crate) async fn saved<M: Sluggable>(model: &M, changes: Option<&Changes<M>>)
             for (locale, value) in definition.column.map(&row) {
                 if previous.get(&locale) != Some(&value) {
                     persisted.push(change::<M>(
+                        key,
                         column,
                         Some(&locale),
                         previous.get(&locale).cloned(),
@@ -283,7 +296,7 @@ pub(crate) async fn saved<M: Sluggable>(model: &M, changes: Option<&Changes<M>>)
         if let Some(value) = definition.column.text(&row)
             && Some(&value) != previous.as_ref()
         {
-            persisted.push(change::<M>(column, None, previous, value));
+            persisted.push(change::<M>(key, column, None, previous, value));
         }
     }
     if persisted.is_empty() {
@@ -318,11 +331,17 @@ pub(crate) fn model_ref<M: Model>(model: &M) -> ModelRef {
     }
 }
 
-fn change<M: Model>(column: &str, locale: Option<&str>, previous: Option<String>, current: String) -> SlugChange {
+fn change<M: Model>(
+    key: Option<&str>,
+    column: &str,
+    locale: Option<&str>,
+    previous: Option<String>,
+    current: String,
+) -> SlugChange {
     SlugChange {
         column: column.to_owned(),
         locale: locale.map(str::to_owned),
-        reason: state::take_reason(M::META.morph, column, locale, &current),
+        reason: state::reason(M::META.morph, key, column, locale, &current),
         previous,
         current,
     }

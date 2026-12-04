@@ -329,6 +329,9 @@ fn base_query<M: Model>(probe: &Probe<'_, M>, definition: &ResolvedDefinition<M>
     if let Some(key) = &probe.ignore {
         builder = builder.filter(M::META.key.ne(key.clone()));
     }
+    if crate::state::is_locking() {
+        builder = builder.shared_lock();
+    }
     builder
 }
 
