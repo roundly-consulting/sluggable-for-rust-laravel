@@ -39,14 +39,10 @@ cargo add sluggable-for-rust-laravel --features postgres
 Register the provider and the model, describe its slug, and call the hooks:
 
 ```rust
+// src/app.rs
+use laravel::Application;
 use laravel::model::{Changes, Draft, Hooks, create, model};
 use sluggable_for_rust_laravel::{SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, observe};
-
-Application::configure()
-    .with_providers(|providers| {
-        providers.add(SluggableServiceProvider);
-    })
-    .with_events(|events, _| observe::<Post>(events));
 
 #[model(hooks)]
 pub struct Post {
@@ -72,9 +68,24 @@ impl Hooks for Post {
     }
 }
 
-let post = create!(Post { title: "Žltý kôň", .. }).await?;      // slug: "zlty-kon"
-let again = create!(Post { title: "Žltý kôň", .. }).await?;     // slug: "zlty-kon-2"
-let found = Post::find_by_slug("zlty-kon-2").await?;            // Some(again)
+pub fn app() -> Application {
+    Application::configure()
+        .with_providers(|providers| {
+            providers.add(SluggableServiceProvider);
+        })
+        .with_events(|events, _| observe::<Post>(events))
+        .create()
+}
+
+pub async fn slugs() -> laravel::Result<()> {
+    let post = create!(Post { title: "Žltý kôň", .. }).await?;
+    assert_eq!(post.slug, "zlty-kon");
+    let again = create!(Post { title: "Žltý kôň", .. }).await?;
+    assert_eq!(again.slug, "zlty-kon-2");
+    let found = Post::find_by_slug("zlty-kon-2").await?;
+    assert_eq!(found.map(|post| post.id), Some(again.id));
+    Ok(())
+}
 ```
 
 <!-- roundly-docs:start -->

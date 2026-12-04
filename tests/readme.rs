@@ -49,21 +49,25 @@ fn create() -> Application {
         .create()
 }
 
-#[laravel::test(app = create)]
-async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
+// As written in the README.
+async fn slugs() -> laravel::Result<()> {
     let post = create!(Post {
         title: "Žltý kôň", ..
     })
-    .await?; // slug: "zlty-kon"
+    .await?;
+    assert_eq!(post.slug, "zlty-kon");
     let again = create!(Post {
         title: "Žltý kôň", ..
     })
-    .await?; // slug: "zlty-kon-2"
-    let found = Post::find_by_slug("zlty-kon-2").await?; // Some(again)
-
-    assert_eq!(post.slug, "zlty-kon");
+    .await?;
     assert_eq!(again.slug, "zlty-kon-2");
+    let found = Post::find_by_slug("zlty-kon-2").await?;
     assert_eq!(found.map(|post| post.id), Some(again.id));
     Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    slugs().await
 }
