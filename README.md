@@ -27,12 +27,15 @@ validation rules and an optional slug history with 301 redirects. Slugs match th
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2 with a database driver (PostgreSQL, MySQL/MariaDB, or
-SQLite for tests).
+Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
-cargo add sluggable-for-rust-laravel --features postgres
+cargo add sluggable-for-rust-laravel
 ```
+
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
+or `database-sqlite`) completes the build.
 
 ## Usage
 
