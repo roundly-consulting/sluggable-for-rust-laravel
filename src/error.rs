@@ -163,8 +163,12 @@ pub enum SluggableError {
     #[status(500)]
     UnsupportedDriver(String),
 
-    /// The slug history needs an integer model key.
-    #[error("[{0}] has a non-integer primary key; slug history stores bigint ids only.")]
+    /// The slug history can't store the model's key: it doesn't fit `SLUGGABLE_KEY_TYPE` (this
+    /// build's [`history_key_type`](crate::history_key_type)).
+    #[error(
+        "[{0}] has a primary key that doesn't fit sluggable.key_type [{key_type}]; slug history cannot store its id.",
+        key_type = crate::models::history_key_type()
+    )]
     #[status(500)]
     UnsupportedKey(String),
 

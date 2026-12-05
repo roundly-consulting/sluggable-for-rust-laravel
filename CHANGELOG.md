@@ -22,8 +22,16 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
   any locale-map type, such as the translatable twin's `Translations`.
 - `ModelSlugs::where_slug`, `where_slug_in`, `where_slug_in_any_locale` (query conditions, `LocaleMatch`) and
   `order_by_slug_preference`, the PHP twin's query scopes.
+- Slug history for UUID- and ULID-keyed models: the `uuid-keys` / `ulid-keys` features
+  (`SLUGGABLE_KEY_TYPE=uuid|ulid`, `HistoryId`, `history_key_type()`); a key type the build doesn't
+  store stops the boot.
+- Re-exports of `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers`.
 
 ### Fixed
+
+- `sluggable()` and the database methods of `ModelSlugs` return an error outside a running
+  application instead of panicking.
+- The key fallback of route binding takes canonical integer keys only: `05` no longer opens row 5.
 
 - `without_generation`, `unlocked` and the regeneration flags are task-local: they no longer leak past a cancelled
   future, into `join!` siblings or into queued jobs.

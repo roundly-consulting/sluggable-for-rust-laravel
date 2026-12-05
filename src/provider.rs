@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use laravel::config::{Config, Env};
-use laravel::container::Registrar;
+use laravel::container::{Container, Registrar};
 use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
+use package_toolkit_for_rust_laravel::config::ConfigError;
 use package_toolkit_for_rust_laravel::translation;
 
-use crate::{NAMESPACE, SluggableApi, SluggableError, SluggableManager, redirect};
+use crate::{NAMESPACE, SluggableApi, SluggableConfig, SluggableError, SluggableManager, history_key_type, redirect};
 
 static LANG: Embedded = laravel::embed!("resources/lang");
 
@@ -38,5 +39,25 @@ impl ServiceProvider for SluggableServiceProvider {
                 } => redirect::moved(request, requested, current, *status),
                 _ => None,
             });
+    }
+
+    // The trait's method is async; checking the settings needs no await.
+    #[allow(clippy::unused_async_trait_impl)]
+    async fn boot(&self, app: &Container) -> laravel::Result<()> {
+        let key_type = app.config().section::<SluggableConfig>().key_type;
+        if key_type.as_str() != history_key_type() {
+            return Err(laravel::Error::new(
+                500,
+                ConfigError::invalid(
+                    "SLUGGABLE_KEY_TYPE",
+                    key_type.as_str(),
+                    format!(
+                        "expected {}, the type this build stores (enable the `uuid-keys` or `ulid-keys` feature for another)",
+                        history_key_type()
+                    ),
+                ),
+            ));
+        }
+        Ok(())
     }
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use laravel::event::{Dispatcher, Event};
 use laravel::model::{Changes, Created, Deleted, Draft, Model, UpdateBuilder, Updated};
-use package_toolkit_for_rust_laravel::reference::ModelRef;
+use package_toolkit_for_rust_laravel::reference::{self, ModelRef};
 
 use crate::actions::{GenerateSlugs, RecordSlugHistory};
 use crate::config::SluggableConfig;
@@ -318,9 +318,9 @@ async fn persist<M: Sluggable>(
 /// The reference to `model`: its morph name and key (a number when the key is one).
 pub(crate) fn model_ref<M: Model>(model: &M) -> ModelRef {
     let key = M::META.key.get(model).to_string();
-    match key.parse::<i64>() {
-        Ok(number) => ModelRef::new(M::META.morph, number),
-        Err(_) => ModelRef::new(M::META.morph, key),
+    match reference::parse_int_key(&key) {
+        Some(number) => ModelRef::new(M::META.morph, number),
+        None => ModelRef::new(M::META.morph, key),
     }
 }
 

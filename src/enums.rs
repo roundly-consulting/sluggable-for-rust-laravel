@@ -200,9 +200,14 @@ impl RedirectStatus {
 }
 
 options! {
-    /// The key type of the history's model ids. Only `bigint` is supported in 0.1.
+    /// The key type of the history's model ids. It must be the type this build stores: `uuid`
+    /// and `ulid` need the `uuid-keys` / `ulid-keys` feature.
     KeyType {
         /// Unsigned big integers.
         Bigint = "bigint",
+        /// UUIDs (the `uuid-keys` feature).
+        Uuid = "uuid",
+        /// ULIDs (the `ulid-keys` feature).
+        Ulid = "ulid",
     }
 }

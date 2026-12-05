@@ -115,7 +115,9 @@ pub struct SluggableConfig {
     /// `history.prune_after_days` (`SLUGGABLE_HISTORY_PRUNE_DAYS`, 1–36500, unset keeps history).
     #[env("SLUGGABLE_HISTORY_PRUNE_DAYS")]
     pub prune_after_days: Option<Ranged<1, 36_500>>,
-    /// `key_type` (`SLUGGABLE_KEY_TYPE`): `bigint` (uuid/ulid history keys are not ported yet).
+    /// `key_type` (`SLUGGABLE_KEY_TYPE`): `bigint`, `uuid` or `ulid`, the type of the slugged models'
+    /// keys in the history. It must be the type this build stores (the `uuid-keys` / `ulid-keys`
+    /// feature); another value stops the application at boot.
     #[env("SLUGGABLE_KEY_TYPE", default = "bigint")]
     pub key_type: KeyType,
 }

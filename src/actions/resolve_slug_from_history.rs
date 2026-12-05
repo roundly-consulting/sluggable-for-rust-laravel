@@ -38,7 +38,7 @@ impl ResolveSlugFromHistory {
         if let Some(locale) = locale {
             entries = entries.filter(SlugHistory::locale.eq(locale));
         }
-        let keys: Vec<i64> = entries
+        let keys: Vec<crate::models::HistoryId> = entries
             .order_by(SlugHistory::id.desc())
             .limit(CANDIDATES)
             .pluck(SlugHistory::sluggable_id)

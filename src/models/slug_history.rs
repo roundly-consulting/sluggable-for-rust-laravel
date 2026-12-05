@@ -11,8 +11,8 @@ pub struct SlugHistory {
     pub id: i64,
     /// The model's morph name.
     pub sluggable_type: String,
-    /// The model's key.
-    pub sluggable_id: i64,
+    /// The model's key: an integer, or a UUID / ULID with the `uuid-keys` / `ulid-keys` feature.
+    pub sluggable_id: super::HistoryId,
     /// The slug column.
     pub column: String,
     /// The locale, `''` for a string slug.
@@ -36,10 +36,25 @@ impl SlugHistoryFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<SlugHistory> {
         create!(SlugHistory {
             sluggable_type: "post",
-            sluggable_id: fake.number(1..=1000_i64),
+            sluggable_id: history_id(fake),
             column: "slug",
             locale: "",
             slug: fake.slug(),
         })
     }
+}
+
+#[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
+fn history_id(fake: &mut Faker) -> super::HistoryId {
+    fake.number(1..=1000_i64)
+}
+
+#[cfg(feature = "uuid-keys")]
+fn history_id(fake: &mut Faker) -> super::HistoryId {
+    fake.uuid()
+}
+
+#[cfg(feature = "ulid-keys")]
+fn history_id(fake: &mut Faker) -> super::HistoryId {
+    fake.ulid()
 }

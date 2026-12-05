@@ -68,12 +68,18 @@ pub use jobs::RegenerateSlugsJob;
 pub use lifecycle::{Sluggable, creating, observe, updating};
 pub use locales::{ConfigSlugLocales, SlugLocales, is_locale};
 pub use manager::{ModelSlugs, SluggableManager};
-pub use models::{SlugHistory, SlugHistoryFactory};
+pub use models::{HistoryId, SlugHistory, SlugHistoryFactory, history_key_type};
 pub use provider::SluggableServiceProvider;
 pub use retry::retrying;
 pub use row::{LocaleMap, LocaleMapValue, SlugRow};
 pub use rules::{ScopeValue, UniqueSlug, ValidSlug};
 pub use slugger::{CustomSlugger, SlugFormat, compose, is_normalized, is_reserved, is_safe_segment, slugify, truncate};
+
+// Hosts read `SlugChanged::model` (`ModelRef`), call `label()`/`to_options()` on the enums
+// (`Helpers`) and may implement `SluggableApi` (`async_trait`) without adding those crates.
+pub use enums_for_rust_laravel::Helpers;
+pub use package_toolkit_for_rust_laravel::async_trait;
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 
 /// The translation namespace: `sluggable::validation.unique`.
 pub const NAMESPACE: &str = "sluggable";
@@ -82,7 +88,8 @@ pub const NAMESPACE: &str = "sluggable";
 ///
 /// # Errors
 ///
-/// A framework error when the provider isn't registered.
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside a running
+/// application (never a panic), or a framework error when the provider isn't registered.
 pub async fn sluggable() -> laravel::Result<Inject<dyn SluggableApi>> {
-    laravel::resolve::<dyn SluggableApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn SluggableApi>().await
 }

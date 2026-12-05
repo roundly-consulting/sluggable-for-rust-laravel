@@ -178,7 +178,10 @@ fn errors_read_like_the_php_ones() {
             "No query results",
         ),
         (SluggableError::UnsupportedDriver("sqlsrv".to_owned()), "sqlsrv"),
-        (SluggableError::UnsupportedKey("thing".to_owned()), "non-integer"),
+        (
+            SluggableError::UnsupportedKey("thing".to_owned()),
+            "sluggable.key_type [bigint]",
+        ),
     ] {
         assert!(error.to_string().contains(text), "{error} lacks {text}");
     }

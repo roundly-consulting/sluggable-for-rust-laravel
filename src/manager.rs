@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use laravel::db::Condition;
 use laravel::model::{KeySource, Model, ModelKey};
-use package_toolkit_for_rust_laravel::async_trait;
+use package_toolkit_for_rust_laravel::{app, async_trait, reference};
 
 use crate::actions::{
     EnsureSlugIndexes, FindBySlug, FindDuplicateSlugs, GenerateSlug, GenerateSlugs, OrderBySlugPreference,
@@ -83,6 +83,7 @@ impl SluggableApi for SluggableManager {
     }
 
     async fn prune_history(&self) -> Result<u64, SluggableError> {
+        running("SluggableManager::prune_history()")?;
         let days = lifecycle::config()
             .prune_after_days
             .map(|days| u32::try_from(days.get()).unwrap_or(u32::MAX));
@@ -160,6 +161,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         column: Option<&str>,
         locale: Option<&str>,
     ) -> Result<Option<M>, SluggableError> {
+        running("ModelSlugs::find_by_slug()")?;
         let definition = self.definition(column)?;
         let locales = lifecycle::locales().await;
         FindBySlug::new()
@@ -265,6 +267,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         column: Option<&str>,
         locale: Option<&str>,
     ) -> Result<Option<M>, SluggableError> {
+        running("ModelSlugs::find_in_history()")?;
         let definition = self.definition(column)?;
         ResolveSlugFromHistory::new().execute(&definition, slug, locale).await
     }
@@ -277,6 +280,7 @@ impl<M: Sluggable> ModelSlugs<M> {
     ///
     /// [`SluggableError::NotFound`], [`SluggableError::Moved`], or a failing query.
     pub async fn resolve_route(&self, value: &str) -> Result<M, SluggableError> {
+        running("ModelSlugs::resolve_route()")?;
         let definition = self.definition(None)?;
         let not_found = || SluggableError::NotFound {
             model: M::META.morph.to_owned(),
@@ -353,6 +357,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         column: Option<&str>,
         locale: Option<&str>,
     ) -> Result<String, SluggableError> {
+        running("ModelSlugs::generate()")?;
         let definition = self.definition(column)?;
         let locales = lifecycle::locales().await;
         GenerateSlug::new()
@@ -371,6 +376,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         columns: Option<Vec<String>>,
         locales_filter: Option<Vec<String>>,
     ) -> Result<Vec<SlugChange>, SluggableError> {
+        running("ModelSlugs::recompute()")?;
         let definitions = self.options()?;
         let locales = lifecycle::locales().await;
         let generation = GenerateSlugs::new()
@@ -404,6 +410,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         columns: Option<Vec<String>>,
         locales: Option<Vec<String>>,
     ) -> Result<Vec<SlugChange>, SluggableError> {
+        running("ModelSlugs::regenerate_model()")?;
         RegenerateSlugs::new().one(model, columns, locales).await
     }
 
@@ -413,6 +420,7 @@ impl<M: Sluggable> ModelSlugs<M> {
     ///
     /// A slug error, or a failing query.
     pub async fn regenerate(&self, data: &RegenerateSlugsData) -> Result<RegenerationReport, SluggableError> {
+        running("ModelSlugs::regenerate()")?;
         RegenerateSlugs::new().execute::<M>(data).await
     }
 
@@ -422,6 +430,7 @@ impl<M: Sluggable> ModelSlugs<M> {
     ///
     /// A failing query or dispatch.
     pub async fn queue_regeneration(&self, data: &RegenerateSlugsData) -> Result<usize, SluggableError> {
+        running("ModelSlugs::queue_regeneration()")?;
         QueueSlugRegeneration::new().execute::<M>(data).await
     }
 
@@ -435,6 +444,7 @@ impl<M: Sluggable> ModelSlugs<M> {
         column: Option<&str>,
         locale: Option<&str>,
     ) -> Result<Vec<SlugDuplicate>, SluggableError> {
+        running("ModelSlugs::duplicates()")?;
         FindDuplicateSlugs::new()
             .execute(&self.options()?, column, locale)
             .await
@@ -446,11 +456,17 @@ impl<M: Sluggable> ModelSlugs<M> {
     ///
     /// An unsupported driver, an invalid identifier, or a failing statement.
     pub async fn indexes(&self, dry_run: bool, columns: Option<&[String]>) -> Result<SlugIndexReport, SluggableError> {
+        running("ModelSlugs::indexes()")?;
         let locales = lifecycle::locales().await;
         EnsureSlugIndexes::new()
             .execute(&self.options()?, columns, locales.as_ref(), dry_run)
             .await
     }
+}
+
+/// `Ok` inside a running application: the database methods return an error, not a panic, outside one.
+fn running(what: &str) -> Result<(), SluggableError> {
+    app::ensure_running(what).map_err(SluggableError::from)
 }
 
 /// Whether a route value may be a slug: non-empty, within `max_length`, no control characters.
@@ -464,12 +480,10 @@ fn is_bindable<M>(value: &str, definition: &ResolvedDefinition<M>) -> bool {
 /// a uuid column with a number.
 fn key_shaped<M: Model>(value: &str) -> Option<M::Key> {
     match M::Key::source() {
-        KeySource::Database => {
-            (!value.is_empty() && value.len() <= 18 && value.bytes().all(|byte| byte.is_ascii_digit()))
-                .then(|| value.parse::<u64>().ok())
-                .flatten()
-                .and_then(|number| serde_json::from_value(serde_json::Value::from(number)).ok())
-        }
+        KeySource::Database => (value.len() <= 18)
+            .then(|| reference::parse_int_key(value))
+            .flatten()
+            .and_then(|number| serde_json::from_value(serde_json::Value::from(number)).ok()),
         KeySource::Generated(_) => serde_json::from_value(serde_json::Value::String(value.to_owned())).ok(),
         KeySource::Input => None,
     }
