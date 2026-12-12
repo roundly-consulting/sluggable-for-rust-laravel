@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use laravel::model::Model;
-use laravel::stream::TryStreamExt;
 use package_toolkit_for_rust_laravel::database::query;
 
 use crate::SluggableError;
@@ -43,12 +42,16 @@ impl FindDuplicateSlugs {
             }
             let loosely = !definition.is_localized() && compares_loosely::<M>();
             let mut groups: BTreeMap<GroupKey, SlugDuplicate> = BTreeMap::new();
-            let mut pages = match (definition.include_trashed, definition.trashed) {
+            let rows_query = match (definition.include_trashed, definition.trashed) {
                 (false, Some(trashed)) => query::<M>().filter(trashed.is_null()),
                 _ => query::<M>(),
-            }
-            .chunk_by_id(1000);
-            while let Some(rows) = pages.try_next().await? {
+            };
+            let mut after = None;
+            loop {
+                let rows = crate::support::next_page(&rows_query, &mut after, 1000).await?;
+                if rows.is_empty() {
+                    break;
+                }
                 for row in rows {
                     let key = M::META.key.get(&row).to_string();
                     let scope: Vec<(String, String)> = definition

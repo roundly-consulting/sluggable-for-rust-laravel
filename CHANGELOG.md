@@ -38,6 +38,9 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - `retrying()` works inside a transaction (each attempt in a savepoint) and re-probes with a shared lock.
 - `UniqueSlug` scope values bind as the column's type (PostgreSQL integer scopes).
 - The route key fallback follows the model's key type (uuid/ulid and string keys).
+- Regeneration and the duplicate scan page on the model key itself instead of the framework's
+  integer-only `chunk_by_id`, so UUID-, ULID- and string-keyed models work; a cursor that stops
+  moving (lower-case ULIDs) ends with an error instead of repeating a page.
 - Locale-map slugs transliterate with each locale's language.
 - Hook updates and `recompute` keep a suffixed slug whose base is still taken.
 - A definition without history neither redirects nor avoids reuse; history caps `max_length` at 255.

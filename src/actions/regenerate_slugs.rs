@@ -1,4 +1,3 @@
-use laravel::stream::TryStreamExt;
 use package_toolkit_for_rust_laravel::database::query;
 
 use crate::SluggableError;
@@ -43,8 +42,13 @@ impl RegenerateSlugs {
             builder = builder.filter(crate::support::keys_condition(M::META.key.name(), keys));
         }
         let mut report = RegenerationReport::default();
-        let mut pages = builder.chunk_by_id(u64::try_from(data.chunk).unwrap_or(u64::MAX));
-        while let Some(rows) = pages.try_next().await? {
+        let size = u64::try_from(data.chunk).unwrap_or(u64::MAX);
+        let mut after = None;
+        loop {
+            let rows = crate::support::next_page(&builder, &mut after, size).await?;
+            if rows.is_empty() {
+                break;
+            }
             for mut model in rows {
                 report.scanned += 1;
                 let generation = lifecycle::generate_for(
