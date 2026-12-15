@@ -169,6 +169,13 @@ impl GenerateSlugs {
             }
         }
         if map != current {
+            if let Some(locale) = map.keys().find(|locale| !locales.accepts(locale)) {
+                return Err(SluggableError::UnsupportedLocale {
+                    model: M::META.morph.to_owned(),
+                    column: definition.column_name().to_owned(),
+                    locale: locale.clone(),
+                });
+            }
             generation.writes.push((definition.column_name(), SlugValue::Map(map)));
         }
         Ok(())

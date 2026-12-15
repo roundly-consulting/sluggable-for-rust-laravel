@@ -26,6 +26,8 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
   (`SLUGGABLE_KEY_TYPE=uuid|ulid`, `HistoryId`, `history_key_type()`); a key type the build doesn't
   store stops the boot.
 - Re-exports of `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers`.
+- `SlugLocales::accepts` (default: every locale): a locale source may refuse a locale-map slug locale; the
+  write then fails with `SluggableError::UnsupportedLocale`. Translatable's strict locales use it.
 
 ### Fixed
 

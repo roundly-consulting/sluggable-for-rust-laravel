@@ -175,3 +175,55 @@ async fn non_null_maps_regenerate_recompute_and_report(app: Application) -> lara
     assert!(format!("{:?}", page_slugs.definition(None)?.format).contains("separator"));
     Ok(())
 }
+
+/// English and Slovak, and only those may hold a slug.
+struct StrictLocales;
+
+impl sluggable_for_rust_laravel::SlugLocales for StrictLocales {
+    fn supported(&self) -> Vec<String> {
+        vec!["en".to_owned(), "sk".to_owned()]
+    }
+    fn fallback(&self) -> Option<String> {
+        None
+    }
+    fn current(&self) -> String {
+        package_toolkit_for_rust_laravel::locale::current()
+    }
+    fn accepts(&self, locale: &str) -> bool {
+        self.supported().iter().any(|supported| supported == locale)
+    }
+}
+
+fn strict() -> Application {
+    common::configure()
+        .with_services(|app| {
+            app.instance_as(
+                std::sync::Arc::new(StrictLocales) as std::sync::Arc<dyn sluggable_for_rust_laravel::SlugLocales>
+            );
+        })
+        .create()
+}
+
+#[laravel::test(app = strict)]
+async fn a_locale_source_may_refuse_a_slug_locale(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    package_toolkit_for_rust_laravel::locale::set("de");
+    let refused = create!(CurrentOnly {
+        title: map([("de", "Tee")]),
+        ..
+    })
+    .await;
+    let error = refused.unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "The slug [slug.de] on [current_only] can't be written: the locale [de] is not supported."
+    );
+    package_toolkit_for_rust_laravel::locale::set("sk");
+    let page = create!(CurrentOnly {
+        title: map([("sk", "Čaj")]),
+        ..
+    })
+    .await?;
+    assert_eq!(page.slug, Some(map([("sk", "caj")])));
+    Ok(())
+}

@@ -21,6 +21,13 @@ pub trait SlugLocales: Send + Sync {
     fn fallback(&self) -> Option<String>;
     /// The current locale.
     fn current(&self) -> String;
+    /// Whether a locale-map slug may be written in `locale`. The default accepts every
+    /// well-formed locale; a source with a strict list (translatable's `strict_locales`) refuses
+    /// the others, and the write fails with [`SluggableError::UnsupportedLocale`].
+    fn accepts(&self, locale: &str) -> bool {
+        let _ = locale;
+        true
+    }
 }
 
 /// The default: `SLUGGABLE_SUPPORTED_LOCALES` (else `APP_LOCALE` + `APP_FALLBACK_LOCALE`),

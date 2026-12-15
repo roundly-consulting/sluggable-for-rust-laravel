@@ -16,6 +16,22 @@ pub enum SluggableError {
     #[status(500)]
     InvalidLocale(String),
 
+    /// The bound [`SlugLocales`](crate::SlugLocales) refuses a locale-map slug in this locale
+    /// (translatable's `strict_locales`, where the PHP twin's `setLocaleMap` throws).
+    #[error(
+        "The slug {} on [{model}] can't be written: the locale [{locale}] is not supported.",
+        place(column, Some(locale))
+    )]
+    #[status(500)]
+    UnsupportedLocale {
+        /// The model's morph name.
+        model: String,
+        /// The slug column.
+        column: String,
+        /// The refused locale.
+        locale: String,
+    },
+
     /// The affixes alone fill the slug's length.
     #[error(
         "The prefix, suffix and collision suffix of a slug take {fixed} of its {max_length} characters (maxLength), leaving no room for the slug itself."
