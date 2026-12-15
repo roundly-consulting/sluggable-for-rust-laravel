@@ -118,3 +118,39 @@ async fn a_numeric_looking_string_key_is_regenerated(app: Application) -> larave
     Ok(())
 }
 
+// ---- F3 ----
+#[laravel::test(app = create)]
+async fn a_retried_slug_is_reported_as_a_collision_retry(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    SluggableManager.model::<Post>().indexes(false, None).await?;
+    create!(Post { title: "Race", .. }).await?;
+    let events = event::fake().only::<SlugChanged>();
+    let mut attempts = 0;
+    let post = retrying::<Post, _, _, _>(|| {
+        attempts += 1;
+        let first = attempts == 1;
+        async move {
+            if first {
+                SluggableManager
+                    .without_generation(async {
+                        create!(Post {
+                            title: "Race",
+                            slug: "race",
+                            ..
+                        })
+                        .await
+                    })
+                    .await
+            } else {
+                create!(Post { title: "Race", .. }).await
+            }
+        }
+    })
+    .await?;
+    assert_eq!(post.slug, "race-2");
+    events.assert_dispatched_where::<SlugChanged>(|event| {
+        event.current == "race-2" && event.reason == ChangeReason::CollisionRetry
+    });
+    Ok(())
+}
+

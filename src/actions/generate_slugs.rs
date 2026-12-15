@@ -303,7 +303,10 @@ impl GenerateSlugs {
 
         let probe = Self::probe(request, definition, slot.locale, map, locales);
         let value = generator::unique(&probe, definition, slot.locale, &seed).await?;
-        let reason = if slot.current.is_none() {
+        // A collision retry's write generates again (PHP's `CollisionRetrier` re-suffixes).
+        let reason = if crate::state::is_locking() {
+            ChangeReason::CollisionRetry
+        } else if slot.current.is_none() {
             ChangeReason::Generated
         } else {
             ChangeReason::Regenerated
