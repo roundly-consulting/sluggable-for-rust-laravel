@@ -50,3 +50,5 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - Slug indexes are created on the model's connection.
 - A create that leaves a `#[default]` scope column unset no longer probes `column IS NULL`: it
   ignores that column, so two such creates never get the same slug.
+- A regeneration limited to keys binds each key as the model's key type: a string key such as
+  `007` is found, and UUID keys no longer bind as text on PostgreSQL.

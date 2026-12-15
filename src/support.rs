@@ -19,14 +19,20 @@ fn nothing() -> Regex {
     Regex::new("$^").unwrap_or_else(|_| unreachable!("`$^` compiles"))
 }
 
-/// `column IN (keys)`, binding integers when every key is one: PostgreSQL won't compare a
-/// `bigint` key with text.
-pub(crate) fn keys_condition(column: &str, keys: &[String]) -> laravel::db::Condition {
-    let numbers: Option<Vec<i64>> = keys.iter().map(|key| key.parse().ok()).collect();
-    match numbers {
-        Some(numbers) => laravel::db::col(column).is_in(numbers),
-        None => laravel::db::col(column).is_in(keys.to_vec()),
-    }
+/// `key IN (keys)`, each key read as the model's own key type, so it binds as the column's type
+/// (PostgreSQL won't compare a `bigint` or `uuid` key with text) and a string key such as `007`
+/// stays text. A key that isn't one of the model's (`abc` for an integer key) matches no row, as
+/// PHP's `whereKey` finds nothing for it.
+pub(crate) fn keys_condition<M: Model>(keys: &[String]) -> laravel::db::Condition {
+    let parsed: Vec<M::Key> = keys
+        .iter()
+        .filter_map(|key| {
+            serde_json::from_value(serde_json::Value::String(key.clone()))
+                .ok()
+                .or_else(|| serde_json::from_str(key).ok())
+        })
+        .collect();
+    M::META.key.is_in(parsed)
 }
 
 /// The next page of `query`: up to `size` rows ordered by key, after the key `after`, which then

@@ -39,7 +39,7 @@ impl RegenerateSlugs {
         let locales = lifecycle::locales().await;
         let mut builder = query::<M>();
         if let Some(keys) = &data.keys {
-            builder = builder.filter(crate::support::keys_condition(M::META.key.name(), keys));
+            builder = builder.filter(crate::support::keys_condition::<M>(keys));
         }
         let mut report = RegenerationReport::default();
         let size = u64::try_from(data.chunk).unwrap_or(u64::MAX);

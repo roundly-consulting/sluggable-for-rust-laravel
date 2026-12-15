@@ -68,3 +68,53 @@ async fn an_unset_defaulted_scope_column_still_scopes_uniqueness(app: Applicatio
     Ok(())
 }
 
+// ---- F2 ----
+/// A model with a plain string key.
+#[model(table = "codes", morph = "code", hooks)]
+pub struct Code {
+    pub id: String,
+    pub title: String,
+    #[default]
+    pub slug: String,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+impl Sluggable for Code {
+    fn slug_options() -> SlugOptions<Self> {
+        SlugOptions::new([SlugDefinition::new(Code::slug).from(Code::title)])
+    }
+}
+
+impl Hooks for Code {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        sluggable_for_rust_laravel::creating(draft).await
+    }
+}
+
+#[laravel::test(app = create)]
+async fn a_numeric_looking_string_key_is_regenerated(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    SluggableManager
+        .without_generation(async {
+            create!(Code {
+                id: "007",
+                title: "Bond",
+                ..
+            })
+            .await
+        })
+        .await?;
+    let report = SluggableManager
+        .model::<Code>()
+        .regenerate(&RegenerateSlugsData {
+            mode: RegenerationMode::All,
+            keys: Some(vec!["007".to_owned()]),
+            ..RegenerateSlugsData::default()
+        })
+        .await?;
+    assert_eq!(report.scanned, 1);
+    assert_eq!(Code::find_or_fail("007".to_owned()).await?.slug, "bond");
+    Ok(())
+}
+
