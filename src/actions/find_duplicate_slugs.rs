@@ -54,7 +54,7 @@ impl FindDuplicateSlugs {
                 }
                 for row in rows {
                     let key = M::META.key.get(&row).to_string();
-                    let scope: Vec<(String, String)> = definition
+                    let scope: Vec<(String, serde_json::Value)> = definition
                         .scope_columns
                         .iter()
                         .map(|part| (part.name().to_owned(), part.describe(&row)))
@@ -97,7 +97,7 @@ impl FindDuplicateSlugs {
                             slug.clone()
                         };
                         groups
-                            .entry((scope.clone(), slug_locale.clone(), comparable))
+                            .entry((scope_key(&scope), slug_locale.clone(), comparable))
                             .or_insert_with(|| SlugDuplicate {
                                 column: definition.column_name().to_owned(),
                                 locale: slug_locale.clone(),
@@ -115,4 +115,12 @@ impl FindDuplicateSlugs {
         }
         Ok(findings)
     }
+}
+
+/// The scope as a group key: each value's JSON text (a `Value` has no order).
+fn scope_key(scope: &[(String, serde_json::Value)]) -> Vec<(String, String)> {
+    scope
+        .iter()
+        .map(|(column, value)| (column.clone(), value.to_string()))
+        .collect()
 }

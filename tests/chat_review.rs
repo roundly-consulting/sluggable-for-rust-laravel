@@ -154,3 +154,29 @@ async fn a_retried_slug_is_reported_as_a_collision_retry(app: Application) -> la
     Ok(())
 }
 
+// ---- F4 ----
+#[laravel::test(app = create)]
+async fn a_duplicate_scope_is_reported_as_json_values(app: Application) -> laravel::Result<()> {
+    for _ in 0..2 {
+        SluggableManager
+            .without_generation(async {
+                create!(TeamPost {
+                    title: "Dup",
+                    slug: "dup",
+                    team_id: Some(5),
+                    ..
+                })
+                .await
+            })
+            .await?;
+    }
+    let findings = SluggableManager.model::<TeamPost>().duplicates(None, None).await?;
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(json!(findings[0].scope), json!([["team_id", 5]]));
+    app.command("sluggable:duplicates team_post")
+        .await
+        .assert_successful()
+        .assert_output_contains(r#"{"team_id":5}"#);
+    Ok(())
+}
+

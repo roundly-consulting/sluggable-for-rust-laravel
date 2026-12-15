@@ -161,8 +161,8 @@ pub struct SlugDuplicate {
     pub locale: Option<String>,
     /// The slug.
     pub slug: String,
-    /// The scope columns and their values.
-    pub scope: Vec<(String, String)>,
+    /// The scope columns and their values (`null` for a NULL column).
+    pub scope: Vec<(String, serde_json::Value)>,
     /// The keys of the rows holding it.
     pub keys: Vec<String>,
     /// Whether the finding is a slug longer than `max_length`.

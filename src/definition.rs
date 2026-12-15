@@ -9,6 +9,7 @@ use laravel::db::{Builder, Condition, Decode, Expr, IntoExpr};
 use laravel::model::{Changes, Column, Draft, Model, UpdateBuilder};
 use laravel::time::Timestamp;
 use regex::Regex;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::SluggableError;
@@ -322,8 +323,8 @@ pub trait ScopePart<M>: Send + Sync {
     fn condition(&self, row: &SlugRow<'_, M>) -> Condition;
     /// Whether the update changes the column.
     fn changed(&self, changes: &Changes<M>) -> bool;
-    /// The model's value, for reports.
-    fn describe(&self, model: &M) -> String;
+    /// The model's value, for reports: as JSON, so `None` reads `null` and a number a number.
+    fn describe(&self, model: &M) -> serde_json::Value;
     /// The condition matching `value` (from a rule or a request), bound with the column's own
     /// type: text input is read as the number an integer column holds, so PostgreSQL never
     /// compares a `bigint` column with text. `None` when `value` can't be the column's.
@@ -335,7 +336,7 @@ struct ScopeColumn<M, T>(Column<M, T>);
 impl<M, T> ScopePart<M> for ScopeColumn<M, T>
 where
     M: Send + Sync,
-    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + DeserializeOwned + Send + Sync + 'static,
+    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
     fn name(&self) -> &'static str {
         self.0.name()
@@ -358,8 +359,8 @@ where
         changes.has(self.0)
     }
 
-    fn describe(&self, model: &M) -> String {
-        format!("{:?}", self.0.get(model))
+    fn describe(&self, model: &M) -> serde_json::Value {
+        serde_json::to_value(self.0.get(model)).unwrap_or(serde_json::Value::Null)
     }
 
     fn condition_for(&self, value: &serde_json::Value) -> Option<Condition> {
@@ -389,7 +390,7 @@ pub trait IntoScope<M> {
 impl<M, T> IntoScope<M> for Column<M, T>
 where
     M: Send + Sync + 'static,
-    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + DeserializeOwned + Send + Sync + 'static,
+    T: IntoExpr + Clone + Decode + PartialEq + std::fmt::Debug + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
     fn into_scope(self) -> Arc<dyn ScopePart<M>> {
         Arc::new(ScopeColumn(self))
