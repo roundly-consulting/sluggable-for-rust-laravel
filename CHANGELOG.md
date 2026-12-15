@@ -48,3 +48,5 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - The moved-slug redirect stays on the app's own origin.
 - Locale-map lookups are no longer capped at 100 candidate rows.
 - Slug indexes are created on the model's connection.
+- A create that leaves a `#[default]` scope column unset no longer probes `column IS NULL`: it
+  ignores that column, so two such creates never get the same slug.

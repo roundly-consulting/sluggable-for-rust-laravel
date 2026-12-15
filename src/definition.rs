@@ -344,6 +344,12 @@ where
     fn condition(&self, row: &SlugRow<'_, M>) -> Condition {
         match row.get(self.0) {
             Some(value) => self.0.eq(value.clone()),
+            // A create that doesn't set a column that can't be NULL (`#[default]`) stores the
+            // database default, which the probe can't know: it doesn't constrain on the column,
+            // so it never misses a collision.
+            None if row.is_draft() && serde_json::from_value::<T>(serde_json::Value::Null).is_err() => {
+                laravel::db::all(std::iter::empty::<Option<Condition>>())
+            }
             None => laravel::db::col(self.0.name()).is_null(),
         }
     }
