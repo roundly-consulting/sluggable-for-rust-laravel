@@ -132,6 +132,22 @@ async fn a_string_keyed_model_regenerates_page_by_page(_app: Application) -> lar
     Ok(())
 }
 
+// Named keys bind as the model's own key type, so a uuid/ulid column on PostgreSQL matches them
+// (a text bind fails there with `uuid = text`).
+#[laravel::test(app = keyed)]
+async fn a_string_keyed_model_regenerates_named_keys(_app: Application) -> laravel::Result<()> {
+    let things = seed_unslugged(&["One", "Two"]).await?;
+    let report = SluggableManager
+        .model::<Thing>()
+        .regenerate(&RegenerateSlugsData {
+            keys: Some(vec![things[1].id.to_string()]),
+            ..RegenerateSlugsData::default()
+        })
+        .await?;
+    assert_eq!((report.scanned, report.changed), (1, 1));
+    Ok(())
+}
+
 #[laravel::test(app = keyed)]
 async fn a_string_keyed_model_lists_its_duplicates(_app: Application) -> laravel::Result<()> {
     let things = seed_unslugged(&["Dup", "Dup", "Fine"]).await?;
