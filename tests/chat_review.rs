@@ -255,3 +255,33 @@ async fn the_affix_room_is_measured_on_the_slugged_affix(app: Application) -> la
     Ok(())
 }
 
+// ---- F6 ----
+async fn show(Params(slug): Params<String>) -> laravel::Result<String> {
+    Ok(HistoryPost::resolve_route(&slug).await?.title)
+}
+
+fn with_blog_routes() -> Application {
+    configure()
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/blog/{post}", show);
+                route.get("/pages/page-{post}", show);
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = with_blog_routes)]
+async fn a_moved_slug_equal_to_a_static_segment_redirects(app: Application) -> laravel::Result<()> {
+    let mut post = create!(HistoryPost { title: "Blog", .. }).await?;
+    update!(post { title: "News" }).await?;
+    app.get("/blog/blog")
+        .await
+        .assert_status(301)
+        .assert_redirect_to("/blog/news");
+    app.get("/pages/page-blog")
+        .await
+        .assert_status(301)
+        .assert_redirect_to("/pages/page-news");
+    Ok(())
+}

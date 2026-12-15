@@ -60,3 +60,5 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - The `max_length` room check measures a fixed prefix/suffix by its slugged length and skips an
   empty one, as PHP does: a prefix that slugs longer than its text is refused at once instead of
   failing every create.
+- The moved-slug redirect replaces the matched route's parameter, so `/blog/{post}` redirects
+  `/blog/blog` and `page-{post}` keeps its prefix (both were 404s).
