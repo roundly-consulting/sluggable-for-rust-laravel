@@ -958,17 +958,13 @@ impl<M: Model> SlugDefinition<M> {
         let max_length = self
             .max_length
             .unwrap_or_else(|| usize::try_from(config.max_length.get()).unwrap_or(255));
-        let affix_room = [&self.prefix, &self.suffix]
-            .into_iter()
-            .filter_map(|affix| match affix {
-                Some(Affix::Fixed(text)) => Some(text.chars().count() + separator.chars().count()),
-                _ => None,
-            })
-            .sum::<usize>();
-        if !(8..=2048).contains(&max_length) || affix_room >= max_length {
-            return Err(SluggableError::invalid(format!(
+        let no_room = || {
+            SluggableError::invalid(format!(
                 "The slug [{column}] has maxLength {max_length}, which is below 8 or leaves no room next to its prefix/suffix."
-            )));
+            ))
+        };
+        if !(8..=2048).contains(&max_length) {
+            return Err(no_room());
         }
 
         let mut reserved: Vec<String> = config.reserved.iter().map(|word| word.trim().to_lowercase()).collect();
@@ -983,7 +979,7 @@ impl<M: Model> SlugDefinition<M> {
                 "slug history stores at most 255 characters; lower maxLength or turn history off",
             ));
         }
-        Ok(ResolvedDefinition {
+        let resolved = ResolvedDefinition {
             column: self.column.clone(),
             sources: self.sources.clone(),
             source_locale: self.source_locale.clone(),
@@ -1038,7 +1034,13 @@ impl<M: Model> SlugDefinition<M> {
             redirect_from_history: history && self.redirect_from_history.unwrap_or(config.history_redirect),
             avoid_historical: history && self.avoid_historical.unwrap_or(config.avoid_reuse),
             retries,
-        })
+        };
+        // As PHP's `assertLength`: a non-empty fixed affix takes its slugged length plus a
+        // separator (`Щ` slugs to `shch`, so the raw length undercounts).
+        if resolved.fixed_affix_room() >= max_length {
+            return Err(no_room());
+        }
+        Ok(resolved)
     }
 }
 
@@ -1242,6 +1244,23 @@ impl<M> ResolvedDefinition<M> {
 
     pub(crate) fn should_skip(&self, row: &SlugRow<'_, M>) -> bool {
         self.skip_when.as_ref().is_some_and(|when| when(row))
+    }
+
+    /// The room the fixed, non-empty prefix and suffix take, each with its separator.
+    fn fixed_affix_room(&self) -> usize {
+        let language = self.language_for(None);
+        [&self.prefix, &self.suffix]
+            .into_iter()
+            .filter_map(|affix| match affix {
+                Some(Affix::Fixed(text)) if !text.is_empty() => Some(
+                    crate::slugger::affix(text, &self.format, language.as_deref())
+                        .chars()
+                        .count()
+                        + self.format.separator.chars().count(),
+                ),
+                _ => None,
+            })
+            .sum()
     }
 
     pub(crate) fn affixes(&self, row: &SlugRow<'_, M>, locale: Option<&str>) -> (String, String) {

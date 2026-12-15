@@ -180,3 +180,78 @@ async fn a_duplicate_scope_is_reported_as_json_values(app: Application) -> larav
     Ok(())
 }
 
+// ---- F5 ----
+/// A prefix whose slug is longer than its text (`Щ` transliterates to `shch`).
+#[model(table = "posts", morph = "cyrillic_post", hooks)]
+pub struct CyrillicPost {
+    pub id: i64,
+    pub title: String,
+    #[default]
+    pub slug: String,
+    pub team_id: Option<i64>,
+    #[default]
+    pub published: bool,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
+}
+
+impl Sluggable for CyrillicPost {
+    fn slug_options() -> SlugOptions<Self> {
+        SlugOptions::new([SlugDefinition::new(CyrillicPost::slug)
+            .from(CyrillicPost::title)
+            .prefix("ЩЩЩЩЩЩЩ")
+            .max_length(16)])
+    }
+}
+
+impl Hooks for CyrillicPost {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        sluggable_for_rust_laravel::creating(draft).await
+    }
+}
+
+/// An empty prefix takes no room.
+#[model(table = "posts", morph = "empty_prefix_post", hooks)]
+pub struct EmptyPrefixPost {
+    pub id: i64,
+    pub title: String,
+    #[default]
+    pub slug: String,
+    pub team_id: Option<i64>,
+    #[default]
+    pub published: bool,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
+}
+
+impl Sluggable for EmptyPrefixPost {
+    fn slug_options() -> SlugOptions<Self> {
+        SlugOptions::new([SlugDefinition::new(EmptyPrefixPost::slug)
+            .from(EmptyPrefixPost::title)
+            .prefix("")
+            .suffix("abcdef")
+            .max_length(8)])
+    }
+}
+
+impl Hooks for EmptyPrefixPost {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        sluggable_for_rust_laravel::creating(draft).await
+    }
+}
+
+#[laravel::test(app = create)]
+async fn the_affix_room_is_measured_on_the_slugged_affix(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let refused = SluggableManager.model::<CyrillicPost>().options();
+    assert!(
+        refused.is_err(),
+        "a prefix that slugs to 21 characters leaves no room in 16"
+    );
+    let post = create!(EmptyPrefixPost { title: "Hi", .. }).await?;
+    assert_eq!(post.slug, "h-abcdef");
+    Ok(())
+}
+

@@ -57,3 +57,6 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - Duplicate findings carry their scope values as JSON (`SlugDuplicate.scope` is
   `Vec<(String, serde_json::Value)>`), so `sluggable:duplicates` prints `{"team_id":5}`, not
   `{"team_id":"Some(5)"}`. Scope columns need `Serialize` values.
+- The `max_length` room check measures a fixed prefix/suffix by its slugged length and skips an
+  empty one, as PHP does: a prefix that slugs longer than its text is refused at once instead of
+  failing every create.
