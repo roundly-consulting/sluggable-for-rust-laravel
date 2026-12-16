@@ -53,7 +53,8 @@ impl ResolveSlugFromHistory {
         Ok(keys.iter().find_map(|key| {
             visible
                 .iter()
-                .find(|candidate| M::META.key.get(candidate).to_string() == key.to_string())
+                // Through the history's own key type, so a key read in another case still matches.
+                .find(|candidate| crate::models::history_id::<M>(M::META.key.get(candidate)).is_ok_and(|id| id == *key))
                 .cloned()
         }))
     }

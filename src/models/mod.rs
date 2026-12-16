@@ -19,9 +19,10 @@ pub type HistoryId = i64;
 /// The key of a slugged model (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type HistoryId = laravel::str::Uuid;
-/// The key of a slugged model (the `ulid-keys` feature).
+/// The key of a slugged model (the `ulid-keys` feature), bound and stored lower case as PHP's
+/// `HasUlids` writes it; read in either case.
 #[cfg(feature = "ulid-keys")]
-pub type HistoryId = laravel::str::Ulid;
+pub type HistoryId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 
 /// The history key type this build stores: `bigint`, `uuid` or `ulid` (`SLUGGABLE_KEY_TYPE`).
 #[must_use]
@@ -75,7 +76,12 @@ mod tests {
     #[cfg(feature = "ulid-keys")]
     #[test]
     fn ulid_history_ids() {
-        assert!(parse_history_id("01HZY3M5Q8V2N4K6R9T0W1X2Y3").is_some());
+        let lower = parse_history_id("01HZY3M5Q8V2N4K6R9T0W1X2Y3").map(|id| id.to_string());
+        assert_eq!(lower.as_deref(), Some("01hzy3m5q8v2n4k6r9t0w1x2y3"));
+        assert_eq!(
+            parse_history_id("01hzy3m5q8v2n4k6r9t0w1x2y3").map(|id| id.to_string()),
+            lower
+        );
         assert!(parse_history_id("5").is_none());
         assert_eq!(history_key_type(), "ulid");
     }

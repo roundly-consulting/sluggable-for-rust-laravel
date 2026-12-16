@@ -29,7 +29,7 @@ pub struct Thing {
 #[cfg(feature = "ulid-keys")]
 #[model(table = "lots", morph = "keyed_thing", hooks)]
 pub struct Thing {
-    pub id: laravel::str::Ulid,
+    pub id: HistoryId,
     pub title: String,
     #[default]
     pub slug: String,
@@ -162,17 +162,14 @@ async fn a_string_keyed_model_lists_its_duplicates(_app: Application) -> laravel
     Ok(())
 }
 
-// Laravel Rust binds a ULID upper case and PHP's `HasUlids` stores it lower case, so a cursor over
-// lower-case keys never moves: the walk stops with an error instead of repeating a page forever.
+// Q28: ULID keys bind lower case, as PHP's `HasUlids` stores them, so the keyset walks page through
+// the rows PHP wrote: the cursor moves past each lower-case key.
 #[cfg(feature = "ulid-keys")]
 #[laravel::test(app = keyed)]
-async fn lower_case_ulids_stop_the_walk_instead_of_looping(_app: Application) -> laravel::Result<()> {
-    for thing in seed_unslugged(&["One", "Two", "Three"]).await? {
-        laravel::db::table("lots")
-            .filter(laravel::db::col("id").eq(thing.id))
-            .update(laravel::db::values! { id: thing.id.to_string().to_ascii_lowercase() })
-            .await?;
-    }
+async fn lower_case_ulids_walk_every_row(_app: Application) -> laravel::Result<()> {
+    seed_unslugged(&["One", "Two", "Three"]).await?;
+    let ids: Vec<String> = laravel::db::table("lots").select(["id"]).pluck("id").await?;
+    assert!(ids.iter().all(|id| *id == id.to_lowercase()), "{ids:?}");
     let things = SluggableManager.model::<Thing>();
     let data = RegenerateSlugsData {
         chunk: 1,
@@ -183,20 +180,31 @@ async fn lower_case_ulids_stop_the_walk_instead_of_looping(_app: Application) ->
     let Ok(walked) = tokio::time::timeout(std::time::Duration::from_secs(30), walk).await else {
         panic!("it repeated a page forever");
     };
+    assert_eq!(walked?.scanned, 3);
     let scan = things.duplicates(None, None);
     let Ok(scanned) = tokio::time::timeout(std::time::Duration::from_secs(30), scan).await else {
         panic!("the duplicate scan repeated a page forever");
     };
-    // SQLite compares bytes: every lower-case key sorts after the upper-case cursor, so each walk
-    // must stop with an error. PostgreSQL's default collation orders letters case-insensitively,
-    // so there they may finish.
-    if std::env::var("DB_CONNECTION").map_or(true, |connection| connection == "sqlite") {
-        for outcome in [walked.map(|_| ()), scanned.map(|_| ())] {
-            let Err(error) = outcome else {
-                panic!("the walk must stop with an error");
-            };
-            assert!(error.to_string().contains("did not move past"), "{error}");
-        }
-    }
+    assert!(scanned?.is_empty());
+    Ok(())
+}
+
+// Q28: the history stores a ULID key lower case, as PHP's `HasUlids` writes it, so PHP's
+// `whereKey` finds the model a retired slug names.
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = keyed)]
+async fn the_history_stores_ulid_keys_lower_case(_app: Application) -> laravel::Result<()> {
+    let mut thing = create!(Thing { title: "Old Name", .. }).await?;
+    update!(thing { title: "New Name" }).await?;
+    let stored: Vec<String> = laravel::db::table("slug_history")
+        .select(["sluggable_id"])
+        .pluck("sluggable_id")
+        .await?;
+    assert_eq!(stored, vec![thing.id.to_string().to_lowercase()]);
+    let found = SluggableManager
+        .model::<Thing>()
+        .find_in_history("old-name", None, None)
+        .await?;
+    assert_eq!(found.map(|found| found.id), Some(thing.id));
     Ok(())
 }

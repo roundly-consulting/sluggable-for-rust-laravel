@@ -56,5 +56,5 @@ fn history_id(fake: &mut Faker) -> super::HistoryId {
 
 #[cfg(feature = "ulid-keys")]
 fn history_id(fake: &mut Faker) -> super::HistoryId {
-    fake.ulid()
+    fake.ulid().into()
 }

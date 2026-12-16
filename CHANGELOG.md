@@ -34,6 +34,9 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
 - Long index names are shortened with a built-in CRC-32 (PHP's `crc32()`); the `crc` dependency is gone,
   as Laravel Rust 0.3 no longer ships it.
+- With `ulid-keys`, `HistoryId` is the toolkit's `LowerUlid`: `slug_history.sluggable_id` is bound and
+  stored lower case, as PHP's `HasUlids` writes it, and the keyset walks (regenerate, duplicates) page
+  through rows PHP wrote. A history lookup matches a model key read in either case.
 
 ### Fixed
 

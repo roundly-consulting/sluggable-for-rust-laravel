@@ -43,8 +43,9 @@ pub(crate) fn keys_condition<M: Model>(keys: &[String]) -> laravel::db::Conditio
 ///
 /// # Errors
 ///
-/// A failing query, or a cursor that didn't move: Laravel Rust binds a ULID upper case, so
-/// lower-case ULIDs (PHP's `HasUlids`) all compare greater and the walk would repeat a page forever.
+/// A failing query, or a cursor that didn't move: a table that mixes ULID cases (rows written
+/// upper case next to `HasUlids`' lower case) doesn't page in time order, and the walk would
+/// repeat a page forever.
 pub(crate) async fn next_page<M: Model>(
     query: &Builder<M>,
     after: &mut Option<M::Key>,
@@ -62,7 +63,7 @@ pub(crate) async fn next_page<M: Model>(
         && rows.iter().any(|row| M::META.key.get(row) == cursor)
     {
         return Err(laravel::Error::msg(format!(
-            "Paging [{}] stopped: the keys did not move past [{cursor}]. ULID keys must be stored upper case.",
+            "Paging [{}] stopped: the keys did not move past [{cursor}]. ULID keys must be stored lower case.",
             M::META.table
         ))
         .into());
