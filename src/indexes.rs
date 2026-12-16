@@ -3,9 +3,8 @@
 
 use std::collections::HashMap;
 
-use crc::{CRC_32_ISO_HDLC, Crc};
+use laravel::db::AssertSqlSafe;
 use laravel::db::Driver;
-use laravel::db::sqlx::AssertSqlSafe;
 use serde::Serialize;
 
 use crate::SluggableError;
@@ -38,9 +37,23 @@ fn shorten(name: &str) -> String {
     if name.len() <= MAX {
         return name.to_owned();
     }
-    let checksum = Crc::<u32>::new(&CRC_32_ISO_HDLC).checksum(name.as_bytes());
+    let checksum = crc32(name.as_bytes());
     let head: String = String::from_utf8_lossy(&name.as_bytes()[..51]).into_owned();
     format!("{head}_{checksum:08x}")
+}
+
+/// PHP's `crc32()` (CRC-32/ISO-HDLC, the zlib checksum), bit by bit: index names are short, and
+/// Laravel Rust 0.3's tree ships no CRC crate.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
 }
 
 /// How a slug is stored.
@@ -344,4 +357,17 @@ pub async fn ensure(spec: &SlugIndexSpec, dry_run: bool) -> Result<SlugIndexRepo
         report.statements.extend(statements);
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod crc_tests {
+    use super::crc32;
+
+    #[test]
+    fn crc32_is_phps() {
+        // The CRC-32 check value, and PHP's `hash('crc32b', 'The quick brown fox jumps over the lazy dog')`.
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        assert_eq!(crc32(b"The quick brown fox jumps over the lazy dog"), 0x414F_A339);
+        assert_eq!(crc32(b""), 0);
+    }
 }

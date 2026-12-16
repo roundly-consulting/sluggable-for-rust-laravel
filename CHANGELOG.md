@@ -29,6 +29,12 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - `SlugLocales::accepts` (default: every locale): a locale source may refuse a locale-map slug locale; the
   write then fails with `SluggableError::UnsupportedLocale`. Translatable's strict locales use it.
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+- Long index names are shortened with a built-in CRC-32 (PHP's `crc32()`); the `crc` dependency is gone,
+  as Laravel Rust 0.3 no longer ships it.
+
 ### Fixed
 
 - `sluggable()` and the database methods of `ModelSlugs` return an error outside a running

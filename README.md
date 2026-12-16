@@ -27,7 +27,7 @@ validation rules and an optional slug history with 301 redirects. Slugs match th
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2.
+Requires Rust 1.99 and Laravel Rust 0.3.
 
 ```bash
 cargo add sluggable-for-rust-laravel

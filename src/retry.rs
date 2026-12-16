@@ -4,8 +4,6 @@
 
 use std::future::Future;
 
-use laravel::db::sqlx;
-
 use crate::SluggableError;
 use crate::definition::ResolvedDefinition;
 use crate::events::SlugCollisionRetried;
@@ -79,9 +77,12 @@ where
 
 /// The driver's message, without the duplicate value (it may contain anything).
 fn message(error: &laravel::Error) -> String {
-    let message = match error.downcast_ref::<sqlx::Error>() {
-        Some(sqlx::Error::Database(database)) => database.message().to_owned(),
-        _ => error.to_string(),
+    let message = match error
+        .downcast_ref::<laravel::db::DatabaseError>()
+        .and_then(laravel::db::DatabaseError::as_server_error)
+    {
+        Some(server) => server.message.clone(),
+        None => error.to_string(),
     };
     let message = crate::support::pattern(r"(?s)\)=\(.*?\)( already exists)").replace_all(&message, ")$1");
     crate::support::pattern(r"(?s)Duplicate entry '.*?' for key")
