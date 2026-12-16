@@ -36,6 +36,8 @@ pub struct ChurnPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for ChurnPost {}
+
 impl Sluggable for ChurnPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(ChurnPost::slug)
@@ -68,6 +70,8 @@ pub struct BinPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for BinPost {}
+
 impl Sluggable for BinPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(BinPost::slug)
@@ -94,6 +98,8 @@ pub struct DePage {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for DePage {}
 
 impl Sluggable for DePage {
     fn slug_options() -> SlugOptions<Self> {
@@ -122,6 +128,8 @@ pub struct Code {
     pub updated_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for Code {}
+
 impl Sluggable for Code {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(Code::slug)
@@ -146,6 +154,8 @@ pub struct Ticket {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for Ticket {}
 
 impl Sluggable for Ticket {
     fn slug_options() -> SlugOptions<Self> {
@@ -594,6 +604,8 @@ pub struct SecondPost {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for SecondPost {}
 
 impl Sluggable for SecondPost {
     fn slug_options() -> SlugOptions<Self> {

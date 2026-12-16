@@ -4,7 +4,9 @@
 
 use laravel::model::{Changes, Draft, Hooks, create, model};
 use laravel::testing::prelude::*;
-use sluggable_for_rust_laravel::{SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, observe};
+use sluggable_for_rust_laravel::{
+    SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, SoftDeletable, observe,
+};
 
 laravel::db::migrations!(fn fixture_migrations = "tests/migrations");
 
@@ -21,6 +23,8 @@ impl Sluggable for Post {
         SlugOptions::new([SlugDefinition::new(Post::slug).from(Post::title)])
     }
 }
+
+impl SoftDeletable for Post {} // or `const DELETED_AT`: trashed rows don't resolve
 
 impl Hooks for Post {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {

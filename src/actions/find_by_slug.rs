@@ -1,6 +1,5 @@
 use laravel::db::{Builder, Condition};
-use laravel::model::Model;
-use package_toolkit_for_rust_laravel::database::query;
+use package_toolkit_for_rust_laravel::database::{SoftDeletable, query_without_trashed};
 
 use crate::SluggableError;
 use crate::definition::{ResolvedDefinition, SlugColumn};
@@ -19,12 +18,12 @@ impl FindBySlug {
 
     /// The model whose `definition` slug is `slug`: in `locale`, or through the locale chain
     /// (earlier locales win) when `locale` is `None`. Soft-deleted rows (a set soft-delete
-    /// column) don't match.
+    /// column, the definition's or `M`'s `SoftDeletable::DELETED_AT`) don't match.
     ///
     /// # Errors
     ///
     /// [`SluggableError::InvalidLocale`] for an invalid locale, or a failing query.
-    pub async fn execute<M: Model>(
+    pub async fn execute<M: SoftDeletable>(
         &self,
         definition: &ResolvedDefinition<M>,
         slug: &str,
@@ -56,9 +55,10 @@ impl FindBySlug {
     }
 }
 
-/// The rows a slug may resolve to: soft-deleted ones excluded.
-pub(crate) fn live<M: Model>(definition: &ResolvedDefinition<M>) -> Builder<M> {
-    let builder = query::<M>();
+/// The rows a slug may resolve to: soft-deleted ones excluded, by `M`'s `SoftDeletable` column
+/// (PHP's `SoftDeletes` scope) and the definition's own.
+pub(crate) fn live<M: SoftDeletable>(definition: &ResolvedDefinition<M>) -> Builder<M> {
+    let builder = query_without_trashed::<M>();
     match definition.trashed {
         Some(trashed) => builder.filter(trashed.is_null()),
         None => builder,

@@ -37,6 +37,11 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 - With `ulid-keys`, `HistoryId` is the toolkit's `LowerUlid`: `slug_history.sluggable_id` is bound and
   stored lower case, as PHP's `HasUlids` writes it, and the keyset walks (regenerate, duplicates) page
   through rows PHP wrote. A history lookup matches a model key read in either case.
+- `Sluggable` builds on the toolkit's `SoftDeletable` (re-exported): every slugged model adds
+  `impl SoftDeletable for Post {}` (breaking), and one with `const DELETED_AT` hides its trashed rows from
+  `find_by_slug`, route binding (key fallback included) and `find_in_history`, as PHP's `SoftDeletes` scope
+  does, without naming the column on each definition. `FindBySlug` / `ResolveSlugFromHistory` take an
+  `M: SoftDeletable`.
 
 ### Fixed
 

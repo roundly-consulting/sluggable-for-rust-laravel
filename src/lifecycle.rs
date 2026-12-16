@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use laravel::event::{Dispatcher, Event};
 use laravel::model::{Changes, Created, Deleted, Draft, Model, UpdateBuilder, Updated};
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::{self, ModelRef};
 
 use crate::actions::{GenerateSlugs, RecordSlugHistory};
@@ -21,7 +22,10 @@ use crate::row::{LocaleMap, SlugRow};
 use crate::{SluggableError, registry, state};
 
 /// A model with slugs. Implement [`slug_options`](Sluggable::slug_options), call the hook
-/// helpers from the model's `Hooks`, and register it with [`observe`]:
+/// helpers from the model's `Hooks`, and register it with [`observe`]. It is also
+/// [`SoftDeletable`](crate::SoftDeletable) (the toolkit's host-model soft-delete hook): a
+/// `DELETED_AT` column hides trashed rows from `find_by_slug`, route binding and the history, as
+/// PHP's `SoftDeletes` scope does:
 ///
 /// ```ignore
 /// #[model(hooks)]
@@ -33,6 +37,8 @@ use crate::{SluggableError, registry, state};
 ///     }
 /// }
 ///
+/// impl SoftDeletable for Post {} // or `const DELETED_AT` for a soft-deleted model
+///
 /// impl Hooks for Post {
 ///     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
 ///         sluggable_for_rust_laravel::creating(draft).await
@@ -42,7 +48,7 @@ use crate::{SluggableError, registry, state};
 ///     }
 /// }
 /// ```
-pub trait Sluggable: Model {
+pub trait Sluggable: SoftDeletable {
     /// The model's slug definitions.
     fn slug_options() -> SlugOptions<Self>;
 

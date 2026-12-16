@@ -79,6 +79,8 @@ pub use slugger::{CustomSlugger, SlugFormat, compose, is_normalized, is_reserved
 // (`Helpers`) and may implement `SluggableApi` (`async_trait`) without adding those crates.
 pub use enums_for_rust_laravel::Helpers;
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The host-model soft-delete hook every [`Sluggable`] model implements (`impl SoftDeletable for Post {}`).
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 
 /// The translation namespace: `sluggable::validation.unique`.

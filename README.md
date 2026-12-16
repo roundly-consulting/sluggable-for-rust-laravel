@@ -45,7 +45,9 @@ Register the provider and the model, describe its slug, and call the hooks:
 // src/app.rs
 use laravel::Application;
 use laravel::model::{Changes, Draft, Hooks, create, model};
-use sluggable_for_rust_laravel::{SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, observe};
+use sluggable_for_rust_laravel::{
+    SlugDefinition, SlugOptions, Sluggable, SluggableServiceProvider, SoftDeletable, observe,
+};
 
 #[model(hooks)]
 pub struct Post {
@@ -60,6 +62,8 @@ impl Sluggable for Post {
         SlugOptions::new([SlugDefinition::new(Post::slug).from(Post::title)])
     }
 }
+
+impl SoftDeletable for Post {} // or `const DELETED_AT`: trashed rows don't resolve
 
 impl Hooks for Post {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {

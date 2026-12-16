@@ -25,6 +25,8 @@ macro_rules! fixture {
             pub deleted_at: Option<Timestamp>,
         }
 
+        impl sluggable_for_rust_laravel::SoftDeletable for $name {}
+
         impl Sluggable for $name {
             fn slug_options() -> SlugOptions<Self> {
                 let $def = SlugDefinition::new($name::slug).from($name::title);
@@ -110,6 +112,8 @@ pub struct Note {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for Note {}
 
 impl Sluggable for Note {
     fn slug_options() -> SlugOptions<Self> {

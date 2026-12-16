@@ -37,6 +37,8 @@ pub struct Thing {
     pub updated_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for Thing {}
+
 impl Sluggable for Thing {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(Thing::slug)

@@ -32,6 +32,8 @@ pub struct PublishedPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for PublishedPost {}
+
 impl Sluggable for PublishedPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(PublishedPost::slug)
@@ -79,6 +81,8 @@ pub struct Code {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for Code {}
 
 impl Sluggable for Code {
     fn slug_options() -> SlugOptions<Self> {
@@ -196,6 +200,8 @@ pub struct CyrillicPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for CyrillicPost {}
+
 impl Sluggable for CyrillicPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(CyrillicPost::slug)
@@ -225,6 +231,8 @@ pub struct EmptyPrefixPost {
     pub updated_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for EmptyPrefixPost {}
 
 impl Sluggable for EmptyPrefixPost {
     fn slug_options() -> SlugOptions<Self> {

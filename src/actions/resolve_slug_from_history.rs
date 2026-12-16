@@ -1,4 +1,4 @@
-use laravel::model::Model;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 
 use crate::SluggableError;
 use crate::actions::find_by_slug::live;
@@ -19,12 +19,13 @@ impl ResolveSlugFromHistory {
     }
 
     /// The newest model (of the 50 newest entries) whose `definition` slug was `slug`, in `locale`
-    /// or any locale. Pruned entries and soft-deleted models don't match.
+    /// or any locale. Pruned entries and soft-deleted models (`M`'s `SoftDeletable` column or the
+    /// definition's) don't match.
     ///
     /// # Errors
     ///
     /// A failing query.
-    pub async fn execute<M: Model>(
+    pub async fn execute<M: SoftDeletable>(
         &self,
         definition: &ResolvedDefinition<M>,
         slug: &str,

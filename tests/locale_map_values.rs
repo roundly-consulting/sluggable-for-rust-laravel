@@ -46,6 +46,8 @@ struct TitledPage {
     updated_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for TitledPage {}
+
 impl Sluggable for TitledPage {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(TitledPage::slug)

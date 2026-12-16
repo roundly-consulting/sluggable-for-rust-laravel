@@ -30,6 +30,8 @@ pub struct Post {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for Post {}
+
 impl Sluggable for Post {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(Post::slug).from(Post::title)])
@@ -59,6 +61,8 @@ pub struct HistoryPost {
     pub updated_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for HistoryPost {}
 
 impl Sluggable for HistoryPost {
     fn slug_options() -> SlugOptions<Self> {
@@ -97,6 +101,8 @@ pub struct TeamPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for TeamPost {}
+
 impl Sluggable for TeamPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(TeamPost::slug)
@@ -130,6 +136,8 @@ pub struct LockedPost {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl sluggable_for_rust_laravel::SoftDeletable for LockedPost {}
+
 impl Sluggable for LockedPost {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([SlugDefinition::new(LockedPost::slug)
@@ -157,6 +165,8 @@ pub struct Page {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl sluggable_for_rust_laravel::SoftDeletable for Page {}
 
 impl Sluggable for Page {
     fn slug_options() -> SlugOptions<Self> {
