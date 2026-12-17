@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use laravel::db::{Condition, col};
 use laravel::model::Model;
-use laravel::validation::{Field, InputValue, Message, RuleError, ValidationRule};
+use laravel::validation::{Field, InputNumber, InputValue, Message, RuleError, ValidationRule};
 use package_toolkit_for_rust_laravel::translation::trans_with;
 
 use crate::definition::ScopePart;
@@ -108,17 +108,23 @@ impl ValidationRule for ValidSlug {
     // The trait's method is async; this check needs no I/O.
     #[allow(clippy::unused_async_trait_impl)]
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        match field.value {
-            Some(InputValue::String(value)) => self.check(field, value),
-            Some(InputValue::Array(values)) => values
+        let Some(input) = field.value else {
+            return Ok(());
+        };
+        if let Some(value) = input.as_str() {
+            self.check(field, value)
+        } else if let Some(values) = input.as_array() {
+            values
                 .iter()
                 .filter_map(InputValue::as_str)
-                .try_for_each(|value| self.check(field, value)),
-            Some(InputValue::Object(values)) => values
+                .try_for_each(|value| self.check(field, value))
+        } else if let Some(values) = input.as_object() {
+            values
                 .values()
                 .filter_map(InputValue::as_str)
-                .try_for_each(|value| self.check(field, value)),
-            _ => Ok(()),
+                .try_for_each(|value| self.check(field, value))
+        } else {
+            Ok(())
         }
     }
 }
@@ -168,11 +174,12 @@ impl ScopeValue {
     }
 
     fn from_input(value: &InputValue) -> Option<Self> {
-        match value {
-            InputValue::Null => Some(Self::Null),
-            InputValue::String(text) => Some(Self::Text(text.clone())),
-            InputValue::Number(number) => number.as_i64().map(Self::Integer),
-            _ => None,
+        if value.is_null() {
+            Some(Self::Null)
+        } else if let Some(text) = value.as_str() {
+            Some(Self::Text(text.to_owned()))
+        } else {
+            value.as_number().and_then(InputNumber::as_i64).map(Self::Integer)
         }
     }
 }
@@ -354,15 +361,18 @@ impl<M: Sluggable> ValidationRule for UniqueSlug<M> {
             return Ok(());
         }
         let locales = lifecycle::locales().await;
-        let map: Vec<(String, String)> = match field.value {
-            Some(InputValue::String(value)) => {
-                vec![(self.locale.clone().unwrap_or_else(|| locales.current()), value.clone())]
-            }
-            Some(InputValue::Object(values)) => values
+        let map: Vec<(String, String)> = if let Some(value) = field.value.and_then(InputValue::as_str) {
+            vec![(
+                self.locale.clone().unwrap_or_else(|| locales.current()),
+                value.to_owned(),
+            )]
+        } else if let Some(values) = field.value.and_then(InputValue::as_object) {
+            values
                 .iter()
                 .filter_map(|(locale, value)| value.as_str().map(|value| (locale.clone(), value.to_owned())))
-                .collect(),
-            _ => Vec::new(),
+                .collect()
+        } else {
+            Vec::new()
         };
         let supported = locales.supported();
         for (locale, slug) in map {

@@ -22,7 +22,7 @@ pub type HistoryId = laravel::str::Uuid;
 /// The key of a slugged model (the `ulid-keys` feature), bound and stored lower case as PHP's
 /// `HasUlids` writes it; read in either case.
 #[cfg(feature = "ulid-keys")]
-pub type HistoryId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type HistoryId = laravel::str::Ulid;
 
 /// The history key type this build stores: `bigint`, `uuid` or `ulid` (`SLUGGABLE_KEY_TYPE`).
 #[must_use]
@@ -47,9 +47,15 @@ fn parse_history_id(key: &str) -> Option<HistoryId> {
     package_toolkit_for_rust_laravel::reference::parse_int_key(key)
 }
 
-#[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+#[cfg(feature = "uuid-keys")]
 fn parse_history_id(key: &str) -> Option<HistoryId> {
     key.parse().ok()
+}
+
+// One case only: a mixed-case spelling is another key (`Ulid` itself reads any case).
+#[cfg(feature = "ulid-keys")]
+fn parse_history_id(key: &str) -> Option<HistoryId> {
+    package_toolkit_for_rust_laravel::ulid::parse_one_case(key)
 }
 
 #[cfg(test)]
@@ -81,6 +87,10 @@ mod tests {
         assert_eq!(
             parse_history_id("01hzy3m5q8v2n4k6r9t0w1x2y3").map(|id| id.to_string()),
             lower
+        );
+        assert!(
+            parse_history_id("01HzY3m5q8v2n4k6r9t0w1x2y3").is_none(),
+            "mixed case is another key"
         );
         assert!(parse_history_id("5").is_none());
         assert_eq!(history_key_type(), "ulid");

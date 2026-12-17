@@ -187,7 +187,7 @@ async fn lower_case_ulids_walk_every_row(_app: Application) -> laravel::Result<(
     let Ok(scanned) = tokio::time::timeout(std::time::Duration::from_secs(30), scan).await else {
         panic!("the duplicate scan repeated a page forever");
     };
-    assert!(scanned?.is_empty());
+    assert_eq!(scanned?, []);
     Ok(())
 }
 

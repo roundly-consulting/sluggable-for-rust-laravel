@@ -1,6 +1,6 @@
 [package]
 name = "sluggable-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Sluggable for Laravel Rust: URL slugs on any model, byte-identical to the PHP twin, with locale maps, uniqueness and collision handling, history redirects, route binding, validation and unique indexes."
@@ -29,9 +29,9 @@ ulid-keys = []
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
@@ -40,8 +40,8 @@ thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["rt"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]

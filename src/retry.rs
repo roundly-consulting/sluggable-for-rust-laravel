@@ -39,10 +39,11 @@ where
         // statement aborts a whole PostgreSQL transaction, and only the savepoint lets the retry
         // run. Retries probe with locking reads, which see the row that won the race under
         // MySQL's REPEATABLE READ (the PHP twin's `CollisionRetrier`).
+        // Boxed so a caller's transaction holding this future stays small (clippy `large_futures`).
         let attempted = if attempt == 0 {
-            connection.transaction(async |_| write().await).await
+            Box::pin(connection.transaction(async |_| write().await)).await
         } else {
-            state::locking(connection.transaction(async |_| write().await)).await
+            Box::pin(state::locking(connection.transaction(async |_| write().await))).await
         };
         let error = match attempted {
             Ok(value) => return Ok(value),

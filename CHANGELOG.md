@@ -4,6 +4,18 @@ All notable changes to `sluggable-for-rust-laravel` are documented in this file.
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Builds on Laravel Rust 0.4 (`laravel-rust = "0.4"`), `package-toolkit-for-rust-laravel` 0.2 and
+  `enums-for-rust-laravel` 0.2.
+- **Breaking:** with `ulid-keys`, `HistoryId` is `laravel::str::Ulid` (the toolkit's `LowerUlid` is
+  gone). It still binds, stores and serializes lower case; a mixed-case model key is still refused
+  (`UnsupportedKey`).
+- `retrying` boxes each attempt, so a host transaction that awaits it stays under clippy's
+  `large_futures` limit.
+
 ## 0.1.0 - 2026-12-16
 
 ### Added
