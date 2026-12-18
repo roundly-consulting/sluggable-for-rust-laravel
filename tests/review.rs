@@ -251,9 +251,13 @@ async fn the_flags_do_not_ride_into_jobs(app: Application) -> laravel::Result<()
 
 // A20/B31: inside a transaction the retry runs in a savepoint (PostgreSQL aborts the whole
 // transaction otherwise).
-#[laravel::test(app = create)]
+fn create_for_ddl() -> Application {
+    common::create_for_ddl("sluggable_retry")
+}
+
+#[laravel::test(app = create_for_ddl)]
 async fn the_retry_works_inside_a_transaction(app: Application) -> laravel::Result<()> {
-    let _ = &app;
+    common::fresh(&app).await;
     SluggableManager.model::<Post>().indexes(false, None).await?;
     create!(Post { title: "Race", .. }).await?;
     let post = laravel::db::transaction(async |_| {

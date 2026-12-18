@@ -212,6 +212,10 @@ pub fn database() -> Vec<(&'static str, &'static str)> {
 }
 
 pub fn configure() -> ApplicationBuilder {
+    configure_without_refresh().refresh_database()
+}
+
+fn configure_without_refresh() -> ApplicationBuilder {
     testing_for_rust_laravel::app::configure(DIR, SluggableServiceProvider)
         .with_envs(database())
         .with_envs([
@@ -220,9 +224,35 @@ pub fn configure() -> ApplicationBuilder {
         ])
         .with_migrations(fixture_migrations())
         .with_events(|events, _| observe_all(events))
-        .refresh_database()
 }
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// Whether the tests run on MySQL (`DB_CONNECTION=mysql`).
+pub fn on_mysql() -> bool {
+    std::env::var("DB_CONNECTION").is_ok_and(|connection| connection == "mysql")
+}
+
+/// The test application for a test that adds the slug indexes and then needs its transaction.
+/// MySQL commits the test's transaction (and drops its savepoints) at the first DDL statement, so
+/// there the test runs on a database of its own (`<database>_<name>`), without the test
+/// transaction; [`fresh`] migrates it.
+pub fn create_for_ddl(name: &str) -> Application {
+    if !on_mysql() {
+        return create();
+    }
+    let url = std::env::var("DATABASE_URL").unwrap_or_default();
+    let (base, database) = url.rsplit_once('/').unwrap_or((url.as_str(), "testing"));
+    configure_without_refresh()
+        .with_envs([("DATABASE_URL", format!("{base}/{database}_{name}"))])
+        .create()
+}
+
+/// Migrates a [`create_for_ddl`] database afresh where no test transaction resets it (MySQL).
+pub async fn fresh(app: &Application) {
+    if on_mysql() {
+        app.command("migrate:fresh --force").await.assert_successful();
+    }
 }

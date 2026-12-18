@@ -158,8 +158,13 @@ async fn a_unique_violation_is_retried_with_a_fresh_slug(app: Application) -> la
     Ok(())
 }
 
-#[laravel::test(app = create)]
+fn create_for_ddl() -> Application {
+    common::create_for_ddl("sluggable_commands")
+}
+
+#[laravel::test(app = create_for_ddl)]
 async fn the_commands_run_the_actions(app: Application) -> laravel::Result<()> {
+    common::fresh(&app).await;
     seed(&["Cmd", "Cmd"]).await?;
     app.command("sluggable:duplicates post").await.assert_successful();
     app.command("sluggable:regenerate post --dry-run")
@@ -193,10 +198,16 @@ async fn the_commands_run_the_actions(app: Application) -> laravel::Result<()> {
         .await
         .assert_successful()
         .assert_error_output_contains("No duplicate");
+    // MySQL has no partial or expression indexes: a plain unique index (PHP `MysqlSlugIndexes`).
+    let ddl = if common::on_mysql() {
+        "add unique index"
+    } else {
+        "create unique index"
+    };
     app.command("sluggable:indexes post --dry-run")
         .await
         .assert_successful()
-        .assert_output_contains("create unique index");
+        .assert_output_contains(ddl);
     app.command("sluggable:indexes post")
         .await
         .assert_successful()
